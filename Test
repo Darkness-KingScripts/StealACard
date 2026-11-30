@@ -436,7 +436,7 @@ local SideFoot = new("TextLabel", {
 paint(SideFoot, { TextColor3 = "dim" })
 
 local Content = new("Frame", { Parent = Window, Position = UDim2.new(0, 148, 0, 0), Size = UDim2.new(1, -158, 1, 0), BackgroundTransparency = 1 })
-local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, Active = true })
+local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, Active = true })
 local HeaderTitle = new("TextLabel", {
 	Parent = Header, Size = UDim2.new(1, -40, 0, 36), BackgroundTransparency = 1, Text = "FARM", Font = Enum.Font.GothamBlack,
 	TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left,
@@ -1461,8 +1461,7 @@ end
 
 local function findPackItems()
 	local map = Workspace:FindFirstChild("Map")
-	local areas = map and map:FindFirstChild("Areas")
-	if not areas then return {}, "workspace.Map.Areas nao encontrado" end
+	if not map then return {}, "workspace.Map nao encontrado" end
 
 	local items, seen = {}, {}
 	local function addItem(obj, source)
@@ -1472,30 +1471,41 @@ local function findPackItems()
 			items[#items + 1] = { object = obj, source = source or obj:GetFullName() }
 		end
 	end
-	local function collectInside(container, sourceName)
+	local function collect(container, rootName)
 		for _, child in ipairs(container:GetChildren()) do
-			if string.find(string.lower(child.Name), "packspawn", 1, true) then
-				collectInside(child, sourceName .. "." .. child.Name)
-			elseif child:IsA("Model") or child:IsA("BasePart") then
-				addItem(child, sourceName .. "." .. child.Name)
+			if child:IsA("Model") or child:IsA("BasePart") then
+				addItem(child, rootName .. "." .. child.Name)
 			else
-				collectInside(child, sourceName .. "." .. child.Name)
+				collect(child, rootName .. "." .. child.Name)
 			end
 		end
 	end
 
-	for _, node in ipairs(areas:GetDescendants()) do
-		if string.find(string.lower(node.Name), "packspawn", 1, true) then
-			local before = #items
-			collectInside(node, node:GetFullName())
-			if #items == before and (node:IsA("Model") or node:IsA("BasePart")) then
-				addItem(node, node:GetFullName())
+	-- Procura nomes como "Pacotes-convencao", "PacotesConvencao" e variantes
+	-- dentro de workspace.Map; se nao achar, usa qualquer container com "pacote".
+	local roots = {}
+	for _, node in ipairs(map:GetDescendants()) do
+		local name = string.lower(node.Name)
+		local compact = string.gsub(name, "[^%w]", "")
+		if string.find(compact, "pacotesconvencao", 1, true)
+			or string.find(compact, "pacoteconvencao", 1, true)
+			or string.find(compact, "packconvention", 1, true) then
+			roots[#roots + 1] = node
+		end
+	end
+	if #roots == 0 then
+		for _, node in ipairs(map:GetDescendants()) do
+			local name = string.lower(node.Name)
+			if string.find(name, "pacote", 1, true) or string.find(name, "pack", 1, true) then
+				roots[#roots + 1] = node
 			end
 		end
 	end
-	if #items == 0 then
-		return {}, "Nenhum modelo/objeto encontrado dentro de PackSpawn"
+	for _, root in ipairs(roots) do
+		if root:IsA("Model") or root:IsA("BasePart") then addItem(root, root:GetFullName()) end
+		collect(root, root:GetFullName())
 	end
+	if #items == 0 then return {}, "Nenhum objeto encontrado em Pacotes-convencao / Pacotes dentro de workspace.Map" end
 	table.sort(items, function(a, b) return a.source < b.source end)
 	return items
 end
@@ -1512,27 +1522,46 @@ local function openPackView()
 
 	local panel = new("Frame", {
 		Parent = pg, Name = "PackWindow", AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(510, 350),
+		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(390, 270),
 		BackgroundColor3 = T.bg, BorderSizePixel = 0, ClipsDescendants = true,
 	})
 	mkCorner(panel, 14)
 	mkSpinStroke(panel, 2)
 	mkGrad(panel, "panel", "bg", 90)
-	local scale = new("UIScale", { Parent = panel, Scale = math.clamp(calcScale(), 0.68, 1) })
+	local scale = new("UIScale", { Parent = panel, Scale = math.clamp(calcScale(), 0.62, 0.92) })
 
-	local top = new("Frame", { Parent = panel, Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1 })
+	local top = new("Frame", { Parent = panel, Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, Active = true })
 	local title = new("TextLabel", {
-		Parent = top, Position = UDim2.fromOffset(16, 5), Size = UDim2.new(1, -76, 0, 22),
+		Parent = top, Position = UDim2.fromOffset(13, 3), Size = UDim2.new(1, -76, 0, 20),
 		BackgroundTransparency = 1, Text = "PACK VIEW", Font = Enum.Font.GothamBlack,
-		TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+		TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, Active = false,
 	})
 	paint(title, { TextColor3 = "text" })
 	local subtitle = new("TextLabel", {
-		Parent = top, Position = UDim2.fromOffset(17, 27), Size = UDim2.new(1, -90, 0, 14),
+		Parent = top, Position = UDim2.fromOffset(14, 23), Size = UDim2.new(1, -90, 0, 12),
 		BackgroundTransparency = 1, Text = "3D PACK EXPLORER", Font = Enum.Font.GothamBold,
-		TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
+		TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left, Active = false,
 	})
 	paint(subtitle, { TextColor3 = "dim" })
+	-- Arraste a janela pela barra superior (mouse ou toque).
+	local draggingWindow, dragStart, startPosition = false, nil, nil
+	top.InputBegan:Connect(function(input)
+		if isPointer(input) then
+			draggingWindow = true
+			dragStart = input.Position
+			startPosition = panel.Position
+		end
+	end)
+	packViewInputConns[#packViewInputConns + 1] = UIS.InputChanged:Connect(function(input)
+		if draggingWindow and isMove(input) then
+			local delta = input.Position - dragStart
+			panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+		end
+	end)
+	packViewInputConns[#packViewInputConns + 1] = UIS.InputEnded:Connect(function(input)
+		if draggingWindow and isPointer(input) then draggingWindow = false end
+	end)
+
 	local close = new("TextButton", {
 		Parent = top, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8),
 		Size = UDim2.fromOffset(30, 30), Text = "×", Font = Enum.Font.GothamBlack,
@@ -1545,7 +1574,7 @@ local function openPackView()
 	end)
 
 	local viewport = new("ViewportFrame", {
-		Parent = panel, Position = UDim2.fromOffset(14, 58), Size = UDim2.new(1, -76, 1, -108),
+		Parent = panel, Position = UDim2.fromOffset(12, 48), Size = UDim2.new(1, -68, 1, -91),
 		BackgroundColor3 = rgb(8, 8, 12), BackgroundTransparency = 0.08,
 		BorderSizePixel = 0, Ambient = rgb(185, 185, 205), LightColor = rgb(255, 230, 205),
 		LightDirection = Vector3.new(-1, -1, -1),
@@ -1563,13 +1592,13 @@ local function openPackView()
 	})
 
 	local counter = new("TextLabel", {
-		Parent = panel, Position = UDim2.new(0, 18, 1, -42), Size = UDim2.new(1, -110, 0, 20),
+		Parent = panel, Position = UDim2.new(0, 14, 1, -34), Size = UDim2.new(1, -110, 0, 20),
 		BackgroundTransparency = 1, Text = #items > 0 and ("PACK 1 / " .. #items) or "NO PACKS FOUND",
 		Font = Enum.Font.GothamBlack, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 	})
 	paint(counter, { TextColor3 = "a" })
 	local pathLabel = new("TextLabel", {
-		Parent = panel, Position = UDim2.new(0, 18, 1, -23), Size = UDim2.new(1, -110, 0, 14),
+		Parent = panel, Position = UDim2.new(0, 14, 1, -18), Size = UDim2.new(1, -110, 0, 14),
 		BackgroundTransparency = 1, Text = #items > 0 and items[1].source or "",
 		Font = Enum.Font.Gotham, TextSize = 8, TextTruncate = Enum.TextTruncate.AtEnd,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1578,8 +1607,8 @@ local function openPackView()
 
 	-- Navegacao lateral: arraste o seletor para percorrer todos os PackSpawn encontrados.
 	local sliderTrack = new("Frame", {
-		Parent = panel, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 66),
-		Size = UDim2.fromOffset(12, 222), BorderSizePixel = 0,
+		Parent = panel, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -15, 0, 55),
+		Size = UDim2.fromOffset(10, 166), BorderSizePixel = 0,
 	})
 	mkRound(sliderTrack)
 	paint(sliderTrack, { BackgroundColor3 = "off" })
@@ -1710,8 +1739,8 @@ local function openPackView()
 		local pivot = clone:GetPivot()
 		clone:PivotTo(CFrame.new(center) * CFrame.Angles(0, angle, 0) * (pivot - center))
 	end)
-	panel.Size = UDim2.fromOffset(470, 320)
-	tween(panel, 0.28, { Size = UDim2.fromOffset(510, 350) }, Enum.EasingStyle.Back)
+	panel.Size = UDim2.fromOffset(360, 245)
+	tween(panel, 0.28, { Size = UDim2.fromOffset(390, 270) }, Enum.EasingStyle.Back)
 end
 
 packToggle = addToggle(farm, "Pack View", function(on)
@@ -2058,6 +2087,33 @@ local ncNote = new("TextLabel", {
 })
 paint(ncNote, { TextColor3 = "dim" })
 
+-- ABA VISUAL --------------------------------------------------------------------------------------------------------
+local visual = createTab("Visual", "◈")
+addSection(visual, "Server-style notices")
+addNote(visual, "Rotating notices are shown locally on your screen. They do not send messages to other players.", 48, "dim")
+local noticeMessages = {
+	"More updates tomorrow!",
+	"We will not be held responsible if you get banned!",
+	"If you have any questions, join our Discord server!",
+	"Thanks for using DarknessHub!",
+	"Stay tuned for the next update!",
+}
+local noticesEnabled = false
+local noticeIndex = 0
+addToggle(visual, "Rotating Notices (1 min)", function(on)
+	noticesEnabled = on
+	if on then
+		task.spawn(function()
+			while noticesEnabled and alive do
+				task.wait(60)
+				if not noticesEnabled or not alive then break end
+				noticeIndex = noticeIndex % #noticeMessages + 1
+				notify("SERVER", noticeMessages[noticeIndex], "info", 5)
+			end
+		end)
+	end
+end)
+
 -- ABA INFO ---------------------------------------------------------------------------------------------------------
 local info = createTab("Info", "ℹ")
 addSection(info, "Creditos")
@@ -2075,7 +2131,14 @@ for _, th in ipairs(THEMES) do
 		Parent = grid, BackgroundColor3 = th.a, AutoButtonColor = true, Font = Enum.Font.GothamBlack, RichText = true,
 		Text = string.upper(th.n) .. '\n<font size="9">' .. th.fxName .. "</font>", TextSize = 14, TextColor3 = tcol,
 	})
-	mkCorner(b, 6)
+	mkCorner(b, 8)
+	if not th.rainbow then
+		new("UIGradient", { Parent = b, Rotation = 24, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, th.panel),
+			ColorSequenceKeypoint.new(0.52, th.a),
+			ColorSequenceKeypoint.new(1, th.b),
+		}) })
+	end
 	if th.rainbow then
 		new("UIGradient", { Parent = b, Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, rgb(255, 50, 50)), ColorSequenceKeypoint.new(0.2, rgb(255, 170, 40)),
