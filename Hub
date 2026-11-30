@@ -1,4 +1,7 @@
--- DarknessHub | Steal a Card | Modified UI
+-- DarknessHub | Steal a Card
+-- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
+-- Abrir/fechar: clique na watermark ou RightShift (PC)
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -8,18 +11,26 @@ local CoreGui = game:GetService("CoreGui")
 local GuiService = game:GetService("GuiService")
 local VIM = game:GetService("VirtualInputManager")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local Workspace = game:GetService("Workspace")
 local lp = Players.LocalPlayer
+local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
 
 local CFG = {
-	RobotFolder  = "RobosEnergia",   -- workspace.RobosEnergia
-	BatName      = "Baseball Bat",
-	RobotOffset  = CFrame.new(0, 0, 4),
-	TapInterval  = 0.0005,             -- intervalo entre toques simulados
-	CellInterval = 0.5,
-	DigInterval  = 0.0005,                -- Auto Dig: intervalo do FireServer("Iniciar")
+	RobotFolder   = "RobosEnergia",            -- workspace.RobosEnergia
+	BatName       = "Baseball Bat",
+	RobotOffset   = CFrame.new(0, 0, 4),
+	TapInterval   = 0.0005,                    -- intervalo entre toques simulados (Farm Robot)
+	CellInterval  = 0.5,
+	DigInterval   = 0.0005,                    -- Auto Dig: 0.5 ms entre cliques
+	DigMaxPerFrame = 40,                       -- teto de cliques por frame (o scheduler nao espera menos que 1 frame)
+	DesertSpot    = CFrame.new(-31, 3, 1848),  -- ponto do prompt do deserto
+	DigFinalSpot  = CFrame.new(3071, -1798, 1942), -- destino final do Auto Dig (1 vez)
 	-- FILL: nomes das celulas no workspace -- explore workspace no Dex e troque pelos nomes reais
-	CellPatterns = { "celula", "cell" },
-	SpeedMax     = 500,
+	CellPatterns  = { "celula", "cell" },
+	SpeedMax      = 500,
+	-- FILL: imagem do Denji -- nenhum dos dois arquivos traz o id; suba a imagem em create.roblox.com (Assets > Images),
+	-- copie o Asset ID da IMAGEM (nao o do Decal) e cole como "rbxassetid://ID". Com "rbxassetid://0" aparece a letra D.
+	DenjiImage    = "rbxassetid://0",
 }
 
 local env = (getgenv and getgenv()) or _G
@@ -35,44 +46,59 @@ local function guiParent()
 	return lp:WaitForChild("PlayerGui")
 end
 
--- Temas ----------------------------------------------------------------------
+for _, n in ipairs({ "DarknessHub", "DarknessPainel" }) do
+	local old = guiParent():FindFirstChild(n)
+	if old then pcall(function() old:Destroy() end) end
+end
+
+local function cam() return Workspace.CurrentCamera end
+local function calcScale()
+	local vp = cam().ViewportSize
+	return math.clamp(math.min(vp.X / 640, vp.Y / 420), 0.6, 1.15)
+end
+
+-- Temas (cada um com a sua decoracao animada) ---------------------------------------------------------------
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 local THEMES = {
-	{ n = "Chainsaw", bg = rgb(12, 9, 9),   panel = rgb(26, 16, 14),  item = rgb(40, 25, 21),  a = rgb(255, 96, 20),  b = rgb(215, 25, 45),  text = rgb(252, 242, 230), dim = rgb(176, 142, 125) },
-	{ n = "Void",     bg = rgb(6, 4, 14),   panel = rgb(15, 9, 30),   item = rgb(24, 15, 46),  a = rgb(135, 55, 255), b = rgb(45, 12, 125),  text = rgb(228, 218, 255), dim = rgb(125, 105, 175) },
-	{ n = "Snow",     bg = rgb(238, 244, 252), panel = rgb(220, 230, 244), item = rgb(255, 255, 255), a = rgb(90, 150, 230), b = rgb(170, 200, 245), text = rgb(30, 40, 62), dim = rgb(100, 115, 145) },
-	{ n = "Ice",      bg = rgb(8, 22, 34),  panel = rgb(12, 36, 54),  item = rgb(18, 52, 76),  a = rgb(80, 220, 255), b = rgb(120, 160, 255), text = rgb(225, 248, 255), dim = rgb(110, 160, 185) },
-	{ n = "Toxic",    bg = rgb(8, 14, 6),   panel = rgb(14, 26, 10),  item = rgb(22, 40, 14),  a = rgb(120, 255, 40), b = rgb(210, 255, 0),  text = rgb(235, 255, 220), dim = rgb(120, 160, 100) },
-	{ n = "LGBT",     bg = rgb(14, 12, 18), panel = rgb(24, 20, 30),  item = rgb(36, 29, 46),  a = rgb(255, 60, 120), b = rgb(120, 80, 255), text = rgb(250, 245, 255), dim = rgb(160, 150, 185), rainbow = true },
-	{ n = "Blood",    bg = rgb(14, 4, 6),   panel = rgb(28, 8, 10),   item = rgb(46, 12, 15),  a = rgb(235, 20, 40),  b = rgb(120, 0, 15),   text = rgb(255, 232, 232), dim = rgb(172, 112, 117) },
-	{ n = "Sunset",   bg = rgb(20, 10, 24), panel = rgb(36, 16, 38),  item = rgb(56, 24, 54),  a = rgb(255, 130, 50), b = rgb(255, 50, 140), text = rgb(255, 240, 235), dim = rgb(192, 142, 152) },
-	{ n = "Sakura",   bg = rgb(28, 14, 22), panel = rgb(46, 22, 36),  item = rgb(68, 32, 53),  a = rgb(255, 140, 190), b = rgb(255, 200, 220), text = rgb(255, 238, 246), dim = rgb(202, 152, 177) },
-	{ n = "Ocean",    bg = rgb(4, 14, 28),  panel = rgb(8, 28, 52),   item = rgb(12, 42, 76),  a = rgb(30, 140, 255), b = rgb(0, 220, 200),   text = rgb(220, 240, 255), dim = rgb(110, 150, 190) },
-	{ n = "Gold",     bg = rgb(14, 11, 4),  panel = rgb(28, 22, 8),   item = rgb(46, 36, 12),  a = rgb(255, 200, 40), b = rgb(255, 140, 0),   text = rgb(255, 246, 220), dim = rgb(182, 162, 112) },
-	{ n = "Matrix",   bg = rgb(2, 10, 4),   panel = rgb(4, 20, 8),    item = rgb(8, 33, 14),   a = rgb(0, 255, 90),   b = rgb(0, 150, 50),    text = rgb(200, 255, 215), dim = rgb(80, 150, 100) },
+	{ n = "Chainsaw", fx = "chain",   fxName = "Corrente + fagulhas", bg = rgb(12, 9, 9),   panel = rgb(26, 16, 14),  item = rgb(40, 25, 21),  a = rgb(255, 96, 20),  b = rgb(215, 25, 45),  text = rgb(252, 242, 230), dim = rgb(176, 142, 125) },
+	{ n = "Void",     fx = "void",    fxName = "Estrelas no vazio",   bg = rgb(6, 4, 14),   panel = rgb(15, 9, 30),   item = rgb(24, 15, 46),  a = rgb(135, 55, 255), b = rgb(45, 12, 125),  text = rgb(228, 218, 255), dim = rgb(125, 105, 175) },
+	{ n = "Snow",     fx = "snow",    fxName = "Neve caindo",         bg = rgb(238, 244, 252), panel = rgb(220, 230, 244), item = rgb(255, 255, 255), a = rgb(90, 150, 230), b = rgb(170, 200, 245), text = rgb(30, 40, 62), dim = rgb(100, 115, 145) },
+	{ n = "Ice",      fx = "ice",     fxName = "Brilho de gelo",      bg = rgb(8, 22, 34),  panel = rgb(12, 36, 54),  item = rgb(18, 52, 76),  a = rgb(80, 220, 255), b = rgb(120, 160, 255), text = rgb(225, 248, 255), dim = rgb(110, 160, 185) },
+	{ n = "Toxic",    fx = "toxic",   fxName = "Bolhas toxicas",      bg = rgb(8, 14, 6),   panel = rgb(14, 26, 10),  item = rgb(22, 40, 14),  a = rgb(120, 255, 40), b = rgb(210, 255, 0),  text = rgb(235, 255, 220), dim = rgb(120, 160, 100) },
+	{ n = "LGBT",     fx = "rainbow", fxName = "Equalizer arco-iris", bg = rgb(14, 12, 18), panel = rgb(24, 20, 30),  item = rgb(36, 29, 46),  a = rgb(255, 60, 120), b = rgb(120, 80, 255), text = rgb(250, 245, 255), dim = rgb(160, 150, 185), rainbow = true },
+	{ n = "Blood",    fx = "blood",   fxName = "Gotejar de sangue",   bg = rgb(14, 4, 6),   panel = rgb(28, 8, 10),   item = rgb(46, 12, 15),  a = rgb(235, 20, 40),  b = rgb(120, 0, 15),   text = rgb(255, 232, 232), dim = rgb(172, 112, 117) },
+	{ n = "Sunset",   fx = "sunset",  fxName = "Sol + brasas",        bg = rgb(20, 10, 24), panel = rgb(36, 16, 38),  item = rgb(56, 24, 54),  a = rgb(255, 130, 50), b = rgb(255, 50, 140), text = rgb(255, 240, 235), dim = rgb(192, 142, 152) },
+	{ n = "Sakura",   fx = "sakura",  fxName = "Petalas ao vento",    bg = rgb(28, 14, 22), panel = rgb(46, 22, 36),  item = rgb(68, 32, 53),  a = rgb(255, 140, 190), b = rgb(255, 200, 220), text = rgb(255, 238, 246), dim = rgb(202, 152, 177) },
+	{ n = "Ocean",    fx = "ocean",   fxName = "Ondas do mar",        bg = rgb(4, 14, 28),  panel = rgb(8, 28, 52),   item = rgb(12, 42, 76),  a = rgb(30, 140, 255), b = rgb(0, 220, 200),   text = rgb(220, 240, 255), dim = rgb(110, 150, 190) },
+	{ n = "Gold",     fx = "gold",    fxName = "Brilhos dourados",    bg = rgb(14, 11, 4),  panel = rgb(28, 22, 8),   item = rgb(46, 36, 12),  a = rgb(255, 200, 40), b = rgb(255, 140, 0),   text = rgb(255, 246, 220), dim = rgb(182, 162, 112) },
+	{ n = "Matrix",   fx = "matrix",  fxName = "Chuva de codigo",     bg = rgb(2, 10, 4),   panel = rgb(4, 20, 8),    item = rgb(8, 33, 14),   a = rgb(0, 255, 90),   b = rgb(0, 150, 50),    text = rgb(200, 255, 215), dim = rgb(80, 150, 100) },
 }
 
 local T, curTheme, regs, spinners = {}, nil, {}, {}
 local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125 }
 local effectSpeed = 70
+local effectsHidden = false
+local buildFx -- definido junto da camada de efeitos
 local function refreshAll() for _, f in ipairs(regs) do pcall(f) end end
+local function reg(f) regs[#regs + 1] = f pcall(f) end
 local function applyTheme(th)
 	curTheme = th
 	effectSpeed = effectSpeeds[th.n] or 70
 	for k, v in pairs(th) do T[k] = v end
 	T.off = th.item:Lerp(th.text, 0.18)
 	T.line = th.item:Lerp(th.a, 0.35)
+	T.hov = th.item:Lerp(th.text, 0.08)
 	refreshAll()
+	if buildFx then buildFx(th) end
 end
-local function reg(f) regs[#regs + 1] = f pcall(f) end
 applyTheme(THEMES[1])
 
--- Helpers de UI ---------------------------------------------------------------------
+-- Helpers de UI -----------------------------------------------------------------------------------------------
 local lo = 0
 local function new(cls, props, kids)
 	local o = Instance.new(cls)
 	if o:IsA("GuiObject") then lo += 1 o.LayoutOrder = lo end
-	for k, v in pairs(props) do o[k] = v end
+	for k, v in pairs(props or {}) do o[k] = v end
 	for _, k in ipairs(kids or {}) do k.Parent = o end
 	return o
 end
@@ -80,6 +106,7 @@ local function paint(o, map)
 	reg(function() for p, k in pairs(map) do o[p] = T[k] end end)
 end
 local function mkCorner(parent, r) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(0, r) }) end
+local function mkRound(parent) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(1, 0) }) end
 local function mkStroke(parent, role, th)
 	local s = new("UIStroke", { Parent = parent, Thickness = th or 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	paint(s, { Color = role })
@@ -99,196 +126,791 @@ local function mkGrad(parent, k1, k2, rot)
 	reg(function() g.Color = ColorSequence.new(T[k1], T[k2]) end)
 	return g
 end
-
--- GUI raiz (DPI) --------------------------------------------------------------------------
-local gui = new("ScreenGui", {
-	Name = "DarknessHub", ResetOnSpawn = false, IgnoreGuiInset = true,
-	DisplayOrder = 999999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-})
-local dpi = new("UIScale", { Parent = gui })
-local function updateScale()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local v = cam.ViewportSize
-	dpi.Scale = math.clamp(math.min(v.X / 720, v.Y / 480), 0.62, 1.15)
+local function mkSpinGrad(parent)
+	local g = mkGrad(parent, "a", "b", 0)
+	spinners[#spinners + 1] = g
+	return g
 end
-updateScale()
-track(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale))
+local function tween(o, t, props, style, dir)
+	TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
+end
+local function isPointer(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+local function isMove(i) return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch end
+local function esc(s) return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
 
--- WATERMARK: click opens/closes; only the four-arrow handle moves it.
-local watermark = new("Frame", {
-	Parent = gui, Position = UDim2.new(0, 18, 0.5, -22), Size = UDim2.fromOffset(208, 46),
-	BackgroundColor3 = Color3.new(1, 1, 1), Active = true,
-})
-mkCorner(watermark, 10)
-mkGrad(watermark, "panel", "bg", 90)
-mkSpinStroke(watermark, 2.5)
-local denji = new("ImageLabel", {
-	Parent = watermark, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(36, 36),
-	BackgroundTransparency = 1, Image = "rbxassetid://0", ScaleType = Enum.ScaleType.Crop,
-})
-mkCorner(denji, 18)
-local wmText = new("TextLabel", {
-	Parent = watermark, Position = UDim2.fromOffset(47, 0), Size = UDim2.new(1, -82, 1, 0),
-	BackgroundTransparency = 1, Font = Enum.Font.Bangers, Text = "DARKNESSHUB", TextSize = 19,
-	TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.new(1, 1, 1),
-})
-mkGrad(wmText, "text", "a", 0)
-local wmClick = new("TextButton", {
-	Parent = watermark, Position = UDim2.fromOffset(43, 0), Size = UDim2.new(1, -78, 1, 0),
-	BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
-})
-local wmHandle = new("TextButton", {
-	Parent = watermark, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -5, 0.5, 0),
-	Size = UDim2.fromOffset(30, 34), BackgroundTransparency = 1, Text = "✥",
-	Font = Enum.Font.GothamBlack, TextSize = 22, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false,
-})
+local function clampToScreen(obj)
+	local vp = cam().ViewportSize
+	local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
+	if as.X <= 0 then return end
+	local cx = math.clamp(ap.X, 0, math.max(vp.X - as.X, 0))
+	local cy = math.clamp(ap.Y, 0, math.max(vp.Y - as.Y, 0))
+	if math.abs(cx - ap.X) > 0.5 or math.abs(cy - ap.Y) > 0.5 then
+		local p = obj.Position
+		obj.Position = UDim2.new(p.X.Scale, p.X.Offset + (cx - ap.X), p.Y.Scale, p.Y.Offset + (cy - ap.Y))
+	end
+end
 
--- Arrastar (mouse + toque) com deteccao de clique -----------------------------------------------------
-local function draggable(handle, target, onClick)
-	local dragging, start, origin, moved
+-- Arrastar (mouse + toque) com deteccao de clique (igual ao .lua) ------------------------------------------------
+local function makeDraggable(handle, target, onClick, clamp)
+	local dragging, moved, startInput, startPos = false, false, nil, nil
 	track(handle.InputBegan:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-			dragging, start, origin, moved = true, i.Position, target.Position, false
+		if isPointer(i) then
+			dragging, moved = true, false
+			startInput, startPos = i.Position, target.Position
 			track(i.Changed:Connect(function()
 				if i.UserInputState == Enum.UserInputState.End then
-					if dragging and not moved and onClick then onClick() end
 					dragging = false
+					if not moved and onClick then onClick() end
 				end
 			end))
 		end
 	end))
 	track(UIS.InputChanged:Connect(function(i)
-		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-			local d = i.Position - start
+		if dragging and isMove(i) then
+			local d = i.Position - startInput
 			if d.Magnitude > 6 then moved = true end
 			if moved then
-				target.Position = UDim2.new(origin.X.Scale, origin.X.Offset + d.X / dpi.Scale,
-					origin.Y.Scale, origin.Y.Offset + d.Y / dpi.Scale)
+				target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+				if clamp == "center" then
+					local vp = cam().ViewportSize
+					local ap, as = target.AbsolutePosition, target.AbsoluteSize
+					local cx, cy = ap.X + as.X / 2, ap.Y + as.Y / 2
+					local nx = math.clamp(cx, vp.X * 0.12, vp.X * 0.88)
+					local ny = math.clamp(cy, vp.Y * 0.12, vp.Y * 0.88)
+					if nx ~= cx or ny ~= cy then
+						local p2 = target.Position
+						target.Position = UDim2.new(p2.X.Scale, p2.X.Offset + (nx - cx), p2.Y.Scale, p2.Y.Offset + (ny - cy))
+					end
+				elseif clamp then
+					clampToScreen(target)
+				end
 			end
 		end
 	end))
 end
 
--- Janela ---------------------------------------------------------------------------------------------------
-local winHolder = new("Frame", {
-	Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(470, 320), BackgroundTransparency = 1, Visible = false,
+-- GUI raiz ----------------------------------------------------------------------------------------------------
+local Gui = new("ScreenGui", {
+	Name = "DarknessHub", ResetOnSpawn = false, IgnoreGuiInset = true,
+	DisplayOrder = 999999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 })
-local pop = new("UIScale", { Parent = winHolder })
-local win = new("Frame", { Parent = winHolder, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) })
-mkCorner(win, 10)
-mkGrad(win, "panel", "bg", 90)
-mkSpinStroke(win, 2.5)
 
-local header = new("Frame", { Parent = win, Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 })
-local title = new("TextLabel", {
-	Parent = header, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0),
-	BackgroundTransparency = 1, Font = Enum.Font.Bangers, Text = "DARKNESSHUB", TextSize = 30,
-	TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.new(1, 1, 1),
-})
-mkGrad(title, "text", "a", 0)
-local sub = new("TextLabel", {
-	Parent = header, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(160, 24),
-	BackgroundTransparency = 1, Font = Enum.Font.Bangers, Text = "STEAL A CARD", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right,
-})
-paint(sub, { TextColor3 = "a" })
-draggable(header, winHolder)
+-- NOTIFICACOES (estilo do .lua) ---------------------------------------------------------------------------------
+local notify
+do
+	local TXT, SUB, OFF = rgb(246, 239, 232), rgb(165, 150, 142), rgb(60, 49, 50)
+	local holder = new("Frame", {
+		Parent = Gui, Name = "Notifs",
+		AnchorPoint = Vector2.new(1, isMobile and 0 or 1),
+		Position = isMobile and UDim2.new(1, -14, 0, 58) or UDim2.new(1, -16, 1, -18),
+		Size = UDim2.fromOffset(300, 420), BackgroundTransparency = 1, ZIndex = 30,
+	})
+	new("UIListLayout", {
+		Parent = holder, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4),
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = isMobile and Enum.VerticalAlignment.Top or Enum.VerticalAlignment.Bottom,
+	})
+	new("UIScale", { Parent = holder, Scale = math.clamp(calcScale(), 0.8, 1) })
 
--- Corrente de motosserra (animada) ------------------------------------------------------------------------
-local strip = new("Frame", { Parent = win, Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 0, 12), BorderSizePixel = 0, ClipsDescendants = true })
-paint(strip, { BackgroundColor3 = "bg" })
-local teeth = {}
-for i = 1, 32 do
-	local t = new("Frame", { Parent = strip, Size = UDim2.fromOffset(9, 9), Rotation = 45, BorderSizePixel = 0 })
-	reg(function() t.BackgroundColor3 = (i % 2 == 0) and T.a or T.b end)
-	teeth[i] = t
+	local function kindStyle(kind)
+		if kind == "on" then return T.a, T.b, "ON"
+		elseif kind == "off" then return rgb(150, 135, 135), rgb(80, 65, 66), "OFF"
+		elseif kind == "error" then return rgb(235, 30, 50), rgb(130, 10, 25), "!"
+		elseif kind == "warn" then return rgb(255, 200, 40), rgb(255, 120, 20), "!" end
+		return rgb(240, 235, 230), rgb(150, 140, 135), "i"
+	end
+
+	local active, seq = {}, 0
+	notify = function(title, msg, kind, dur)
+		kind = kind or "info"
+		dur = dur or 2.6
+		seq += 1
+		local c1, c2, badge = kindStyle(kind)
+
+		if #active >= 5 then
+			local o = table.remove(active, 1)
+			o.dismiss(true)
+		end
+
+		local wrap = new("Frame", { Parent = holder, LayoutOrder = seq, Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1 })
+		local card = new("TextButton", {
+			Parent = wrap, Position = UDim2.new(0, 340, 0, 0), Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = Color3.new(1, 1, 1),
+			AutoButtonColor = false, Text = "", BorderSizePixel = 0, ClipsDescendants = true,
+		})
+		mkCorner(card, 8)
+		new("UIGradient", { Parent = card, Color = ColorSequence.new(rgb(30, 20, 20), rgb(11, 9, 10)) })
+		local st = new("UIStroke", { Parent = card, Color = Color3.new(1, 1, 1), Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		new("UIGradient", { Parent = st, Color = ColorSequence.new(c1, c2) })
+
+		-- lamina serrilhada a esquerda
+		new("Frame", { Parent = card, Position = UDim2.fromOffset(5, 7), Size = UDim2.fromOffset(4, 38), BackgroundColor3 = c1, BorderSizePixel = 0 })
+		for i = 0, 3 do
+			new("Frame", {
+				Parent = card, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(9, 12 + i * 10), Size = UDim2.fromOffset(7, 7),
+				Rotation = 45, BackgroundColor3 = c1, BorderSizePixel = 0,
+			})
+		end
+		-- marca de corte diagonal
+		new("Frame", {
+			Parent = card, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.8, 0, 0.5, 0), Size = UDim2.fromOffset(170, 7),
+			Rotation = -24, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.93, BorderSizePixel = 0,
+		})
+		-- selo
+		local b = new("Frame", {
+			Parent = card, Position = UDim2.fromOffset(22, 11), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = c1,
+			BackgroundTransparency = 0.82, BorderSizePixel = 0,
+		})
+		mkRound(b)
+		new("UIStroke", { Parent = b, Color = c1, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		new("TextLabel", {
+			Parent = b, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = badge, Font = Enum.Font.GothamBlack,
+			TextSize = badge == "OFF" and 10 or 12, TextColor3 = c1,
+		})
+		new("TextLabel", {
+			Parent = card, Position = UDim2.fromOffset(62, 7), Size = UDim2.new(1, -72, 0, 18), BackgroundTransparency = 1,
+			Text = string.upper(title or ""), Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = TXT,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		new("TextLabel", {
+			Parent = card, Position = UDim2.fromOffset(62, 26), Size = UDim2.new(1, -72, 0, 16), BackgroundTransparency = 1,
+			Text = msg or "", Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = SUB,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		-- barra de tempo
+		local track_ = new("Frame", { Parent = card, Position = UDim2.new(0, 0, 1, -3), Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = OFF, BorderSizePixel = 0 })
+		local prog = new("Frame", { Parent = track_, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+		new("UIGradient", { Parent = prog, Color = ColorSequence.new(c1, c2) })
+
+		local dead = false
+		local obj = {}
+		obj.dismiss = function(fast)
+			if dead then return end
+			dead = true
+			for i, v in ipairs(active) do
+				if v == obj then table.remove(active, i) break end
+			end
+			tween(card, fast and 0.12 or 0.3, { Position = UDim2.new(0, 340, 0, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			task.delay(fast and 0.13 or 0.31, function()
+				tween(wrap, 0.15, { Size = UDim2.new(1, 0, 0, 0) })
+				task.delay(0.16, function() wrap:Destroy() end)
+			end)
+		end
+		card.MouseButton1Click:Connect(function() obj.dismiss() end)
+		table.insert(active, obj)
+
+		task.spawn(function()
+			tween(card, 0.4, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+			task.wait(0.4)
+			for i = 1, 4 do
+				if dead then return end
+				tween(card, 0.035, { Position = UDim2.new(0, (i % 2 == 0) and 4 or -4, 0, 0) })
+				task.wait(0.04)
+			end
+			if dead then return end
+			tween(card, 0.06, { Position = UDim2.new(0, 0, 0, 0) })
+			tween(prog, dur, { Size = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Linear)
+			task.wait(dur)
+			obj.dismiss()
+		end)
+	end
 end
 
-local side = new("Frame", { Parent = win, Position = UDim2.fromOffset(10, 66), Size = UDim2.new(0, 110, 1, -76) })
-mkCorner(side, 8)
-paint(side, { BackgroundColor3 = "panel" })
-new("UIListLayout", { Parent = side, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder })
-new("UIPadding", { Parent = side, PaddingTop = UDim.new(0, 8) })
+-- WATERMARK: clique abre/fecha o hub; so o icone de 4 setas arrasta -----------------------------------------------
+local Watermark = new("TextButton", {
+	Parent = Gui, Name = "Watermark", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.new(0, 0, 0, 40), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.1,
+	BorderSizePixel = 0, Text = "", AutoButtonColor = false, Active = true,
+})
+mkCorner(Watermark, 8)
+paint(Watermark, { BackgroundColor3 = "bg" })
+mkSpinStroke(Watermark, 1.5)
+new("UIPadding", { Parent = Watermark, PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 8) })
+new("UIListLayout", {
+	Parent = Watermark, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8),
+	VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+})
 
-local content = new("Frame", { Parent = win, Position = UDim2.fromOffset(130, 66), Size = UDim2.new(1, -140, 1, -76), BackgroundTransparency = 1 })
+-- esquerda: Denji em circulo (letra D aparece enquanto DenjiImage nao estiver preenchido)
+local DenjiHold = new("Frame", { Parent = Watermark, LayoutOrder = 1, Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+mkRound(DenjiHold)
+mkGrad(DenjiHold, "a", "b", 45)
+mkStroke(DenjiHold, "a", 1.5)
+new("TextLabel", {
+	Parent = DenjiHold, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "D",
+	Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = Color3.new(1, 1, 1),
+})
+local DenjiImg = new("ImageLabel", {
+	Parent = DenjiHold, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+	Image = CFG.DenjiImage, ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
+	Visible = CFG.DenjiImage ~= "rbxassetid://0" and CFG.DenjiImage ~= "",
+})
+mkRound(DenjiImg)
 
-local pages, curTab = {}, nil
+local WmTitle = new("TextLabel", {
+	Parent = Watermark, LayoutOrder = 2, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+	Text = "DarknessHub", Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1),
+})
+mkSpinGrad(WmTitle)
+local WmFps = new("TextLabel", {
+	Parent = Watermark, LayoutOrder = 3, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+	Text = "FPS 60", Font = Enum.Font.GothamMedium, TextSize = 12,
+})
+paint(WmFps, { TextColor3 = "dim" })
+
+-- direita: alca de 4 setas (unico ponto que arrasta a watermark)
+local WmHandle = new("TextButton", {
+	Parent = Watermark, LayoutOrder = 4, Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Active = true,
+})
+mkCorner(WmHandle, 6)
+local arrows = {
+	{ "▲", UDim2.new(0.5, 0, 0, 1), Vector2.new(0.5, 0) },
+	{ "▼", UDim2.new(0.5, 0, 1, -1), Vector2.new(0.5, 1) },
+	{ "◀", UDim2.new(0, 1, 0.5, 0), Vector2.new(0, 0.5) },
+	{ "▶", UDim2.new(1, -1, 0.5, 0), Vector2.new(1, 0.5) },
+}
+for _, a in ipairs(arrows) do
+	local l = new("TextLabel", {
+		Parent = WmHandle, Size = UDim2.fromOffset(12, 12), Position = a[2], AnchorPoint = a[3], BackgroundTransparency = 1,
+		Text = a[1], Font = Enum.Font.GothamBlack, TextSize = 11,
+	})
+	paint(l, { TextColor3 = "a" })
+end
+local hubDot = new("Frame", { Parent = WmHandle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0 })
+mkRound(hubDot)
+paint(hubDot, { BackgroundColor3 = "text" })
+local WmScale = new("UIScale", { Parent = Watermark, Scale = math.clamp(calcScale(), 0.75, 1) })
+makeDraggable(WmHandle, Watermark, nil, true)
+
+-- JANELA PRINCIPAL (estilo do .lua) ----------------------------------------------------------------------------
+local Window = new("Frame", {
+	Parent = Gui, Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.53),
+	Size = UDim2.fromOffset(560, 380), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Active = true, Visible = false,
+})
+mkCorner(Window, 10)
+mkGrad(Window, "panel", "bg", 90)
+mkSpinStroke(Window, 1.8)
+local WScale = new("UIScale", { Parent = Window, Scale = calcScale() })
+
+-- camada de efeitos (atras do conteudo, so na area de conteudo)
+local FXW, FXH = 402, 380
+local FX = new("Frame", {
+	Parent = Window, Name = "FX", Position = UDim2.fromOffset(148, 0), Size = UDim2.fromOffset(FXW, FXH),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 0,
+})
+
+local Side = new("Frame", { Parent = Window, Size = UDim2.new(0, 138, 1, 0), BorderSizePixel = 0 })
+mkCorner(Side, 10)
+paint(Side, { BackgroundColor3 = "panel" })
+local SidePatch = new("Frame", { Parent = Side, Size = UDim2.new(0, 10, 1, 0), Position = UDim2.new(1, -10, 0, 0), BorderSizePixel = 0 })
+paint(SidePatch, { BackgroundColor3 = "panel" })
+local SideLine = new("Frame", { Parent = Side, Size = UDim2.new(0, 1, 1, -24), Position = UDim2.new(1, 0, 0, 12), BorderSizePixel = 0 })
+paint(SideLine, { BackgroundColor3 = "off" })
+
+local Logo = new("Frame", { Parent = Side, Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1, Active = true })
+local LogoTxt = new("TextLabel", {
+	Parent = Logo, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 8), BackgroundTransparency = 1,
+	Text = "DARKNESS", Font = Enum.Font.GothamBlack, TextSize = 22, TextColor3 = Color3.new(1, 1, 1),
+})
+mkSpinGrad(LogoTxt)
+local LogoSub = new("TextLabel", {
+	Parent = Logo, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 34), BackgroundTransparency = 1,
+	Text = "H  U  B", Font = Enum.Font.GothamBold, TextSize = 10,
+})
+paint(LogoSub, { TextColor3 = "dim" })
+
+local TabList = new("ScrollingFrame", {
+	Parent = Side, Position = UDim2.new(0, 8, 0, 62), Size = UDim2.new(1, -16, 1, -96), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+})
+new("UIListLayout", { Parent = TabList, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder })
+
+local SideFoot = new("TextLabel", {
+	Parent = Side, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 1, -34), BackgroundTransparency = 1,
+	Text = "by DarknessHub", Font = Enum.Font.Gotham, TextSize = 11,
+})
+paint(SideFoot, { TextColor3 = "dim" })
+
+local Content = new("Frame", { Parent = Window, Position = UDim2.new(0, 148, 0, 0), Size = UDim2.new(1, -158, 1, 0), BackgroundTransparency = 1 })
+local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, Active = true })
+local HeaderTitle = new("TextLabel", {
+	Parent = Header, Size = UDim2.new(1, -40, 0, 36), BackgroundTransparency = 1, Text = "FARM", Font = Enum.Font.GothamBlack,
+	TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left,
+})
+paint(HeaderTitle, { TextColor3 = "text" })
+local underline = new("Frame", { Parent = Header, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(34, 3), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+mkCorner(underline, 2)
+mkGrad(underline, "a", "b", 0)
+local CloseBtn = new("TextButton", {
+	Parent = Header, Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -28, 0, 4),
+	Text = "X", Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = false,
+})
+mkCorner(CloseBtn, 7)
+paint(CloseBtn, { BackgroundColor3 = "item", TextColor3 = "text" })
+CloseBtn.MouseEnter:Connect(function() tween(CloseBtn, 0.12, { BackgroundColor3 = T.b }) end)
+CloseBtn.MouseLeave:Connect(function() tween(CloseBtn, 0.12, { BackgroundColor3 = T.item }) end)
+local PageHolder = new("Frame", { Parent = Content, Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 1, -70), BackgroundTransparency = 1 })
+
+makeDraggable(Header, Window, nil, "center")
+makeDraggable(Logo, Window, nil, "center")
+
+-- EFEITOS POR TEMA ------------------------------------------------------------------------------------------------
+local fxObjs, fxStep = {}, nil
+local function fxClear()
+	for _, o in ipairs(fxObjs) do pcall(function() o:Destroy() end) end
+	fxObjs, fxStep = {}, nil
+end
+local function fxNew(cls, props)
+	props.Parent = FX
+	if props.BorderSizePixel == nil and cls == "Frame" then props.BorderSizePixel = 0 end
+	local o = new(cls, props)
+	fxObjs[#fxObjs + 1] = o
+	return o
+end
+local function dot(size, color, tr)
+	local o = fxNew("Frame", { Size = UDim2.fromOffset(size, size), BackgroundColor3 = color, BackgroundTransparency = tr or 0 })
+	mkRound(o)
+	return o
+end
+local function rnd(a, b) return a + math.random() * (b - a) end
+
+local FXMAP = {}
+
+FXMAP.chain = function()
+	local teeth = {}
+	for i = 1, 40 do
+		teeth[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(9, 9), Rotation = 45, BackgroundColor3 = (i % 2 == 0) and T.a or T.b })
+	end
+	local sparks = {}
+	for i = 1, 8 do sparks[i] = { o = dot(3, T.a, 1), life = 0, x = 0, y = 0, vx = 0, vy = 0 } end
+	local off = 0
+	return function(dt)
+		off = (off + dt * effectSpeed * 0.65) % 16
+		for i, t in ipairs(teeth) do t.Position = UDim2.fromOffset((i - 1) * 16 + off - 16, FXH - 8) end
+		for _, s in ipairs(sparks) do
+			s.life -= dt
+			if s.life <= 0 then
+				s.life, s.x, s.y = rnd(0.4, 0.9), rnd(0, FXW), FXH - 10
+				s.vx, s.vy = rnd(-30, 30), -rnd(40, 120)
+			end
+			s.x += s.vx * dt
+			s.y += s.vy * dt
+			s.vy += 160 * dt
+			s.o.Position = UDim2.fromOffset(s.x, s.y)
+			s.o.BackgroundTransparency = 1 - math.clamp(s.life * 1.6, 0, 1)
+		end
+	end
+end
+
+FXMAP.void = function()
+	local ps = {}
+	for i = 1, 26 do
+		local s = math.random(2, 4)
+		ps[i] = { o = dot(s, (i % 3 == 0) and T.b or T.a), x = rnd(0, FXW), y = rnd(0, FXH), ph = rnd(0, 6.28), sp = rnd(6, 20) }
+	end
+	return function(dt, t)
+		for _, p in ipairs(ps) do
+			p.y -= p.sp * dt
+			if p.y < -6 then p.y, p.x = FXH + 6, rnd(0, FXW) end
+			p.o.Position = UDim2.fromOffset(p.x, p.y)
+			p.o.BackgroundTransparency = 0.2 + 0.7 * (0.5 + 0.5 * math.sin(t * 2 + p.ph))
+		end
+	end
+end
+
+FXMAP.snow = function()
+	local ps = {}
+	for i = 1, 30 do
+		local s = math.random(3, 6)
+		ps[i] = { o = dot(s, T.a, rnd(0.15, 0.5)), x = rnd(0, FXW), y = rnd(0, FXH), ph = rnd(0, 6.28), sp = rnd(18, 48), sw = rnd(8, 22) }
+	end
+	return function(dt, t)
+		for _, p in ipairs(ps) do
+			p.y += p.sp * dt
+			if p.y > FXH + 6 then p.y, p.x = -6, rnd(0, FXW) end
+			p.o.Position = UDim2.fromOffset(p.x + math.sin(t * 1.4 + p.ph) * p.sw, p.y)
+		end
+	end
+end
+
+FXMAP.ice = function()
+	local bands = {}
+	for i, w in ipairs({ 46, 18 }) do
+		bands[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(w, 620), Rotation = 22, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9 })
+	end
+	local crystals = {}
+	for i = 1, 12 do
+		crystals[i] = { o = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(7, 7), Rotation = 45, BackgroundColor3 = T.a }), x = rnd(10, FXW - 10), y = rnd(10, FXH - 10), ph = rnd(0, 6.28) }
+		crystals[i].o.Position = UDim2.fromOffset(crystals[i].x, crystals[i].y)
+	end
+	return function(dt, t)
+		local k = (t * effectSpeed / 60) % 1
+		for i, b in ipairs(bands) do
+			local kk = (k + (i - 1) * 0.12) % 1
+			b.Position = UDim2.fromOffset(-140 + kk * (FXW + 280), FXH / 2)
+		end
+		for _, c in ipairs(crystals) do
+			c.o.BackgroundTransparency = 0.25 + 0.7 * (0.5 + 0.5 * math.sin(t * 2.4 + c.ph))
+		end
+	end
+end
+
+FXMAP.toxic = function()
+	local ps = {}
+	for i = 1, 16 do
+		local s = math.random(6, 18)
+		local o = fxNew("Frame", { Size = UDim2.fromOffset(s, s), BackgroundTransparency = 1 })
+		mkRound(o)
+		local st = new("UIStroke", { Parent = o, Color = (i % 2 == 0) and T.a or T.b, Thickness = 1.5, Transparency = 0.3 })
+		ps[i] = { o = o, st = st, x = rnd(0, FXW), y = rnd(0, FXH), ph = rnd(0, 6.28), sp = rnd(18, 50), s = s }
+	end
+	return function(dt, t)
+		for _, p in ipairs(ps) do
+			p.y -= p.sp * dt
+			if p.y < -20 then p.y, p.x = FXH + 20, rnd(0, FXW) end
+			p.o.Position = UDim2.fromOffset(p.x + math.sin(t * 2 + p.ph) * 6, p.y)
+			p.st.Transparency = math.clamp(0.25 + (1 - p.y / FXH) * 0.7, 0.25, 1)
+		end
+	end
+end
+
+FXMAP.rainbow = function()
+	local bars = {}
+	local n = 28
+	local bw = FXW / n
+	for i = 1, n do
+		bars[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(bw - 2, 8), BackgroundTransparency = 0.25 })
+		bars[i].Position = UDim2.fromOffset((i - 1) * bw + 1, FXH)
+	end
+	return function(dt, t)
+		for i, b in ipairs(bars) do
+			local h = 8 + 22 * (0.5 + 0.5 * math.sin(t * 3.2 + i * 0.5))
+			b.Size = UDim2.fromOffset(bw - 2, h)
+			b.BackgroundColor3 = Color3.fromHSV(((t * 0.18) + i / n) % 1, 0.85, 1)
+		end
+	end
+end
+
+FXMAP.blood = function()
+	local top = fxNew("Frame", { Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = T.b })
+	local drips = {}
+	for i = 1, 12 do
+		local o = fxNew("Frame", { Size = UDim2.fromOffset(4, 0), BackgroundColor3 = (i % 2 == 0) and T.a or T.b })
+		mkRound(o)
+		drips[i] = { o = o, x = rnd(6, FXW - 6), y = 0, len = 0, max = rnd(12, 36), v = 0, state = 0, wait = rnd(0, 3) }
+	end
+	return function(dt)
+		for _, d in ipairs(drips) do
+			if d.state == 0 then
+				d.wait -= dt
+				if d.wait <= 0 then d.state, d.len, d.y, d.v = 1, 0, 0, 0 end
+			elseif d.state == 1 then
+				d.len += 14 * dt
+				if d.len >= d.max then d.state = 2 end
+			else
+				d.v += 260 * dt
+				d.y += d.v * dt
+				if d.y > FXH then d.state, d.wait, d.x, d.max = 0, rnd(0.5, 3), rnd(6, FXW - 6), rnd(12, 36) d.len = 0 end
+			end
+			d.o.Visible = d.state ~= 0
+			d.o.Position = UDim2.fromOffset(d.x, d.y)
+			d.o.Size = UDim2.fromOffset(4, math.max(d.len, 1))
+		end
+	end
+end
+
+FXMAP.sunset = function()
+	local sun = dot(240, T.a, 0.82)
+	sun.Position = UDim2.fromOffset(FXW / 2 - 120, FXH - 90)
+	local core = dot(130, T.b, 0.75)
+	core.Position = UDim2.fromOffset(FXW / 2 - 65, FXH - 35)
+	local embers = {}
+	for i = 1, 14 do
+		embers[i] = { o = dot(math.random(2, 4), (i % 2 == 0) and T.a or T.b), x = rnd(0, FXW), y = rnd(0, FXH), sp = rnd(14, 40), ph = rnd(0, 6.28) }
+	end
+	return function(dt, t)
+		local k = 0.5 + 0.5 * math.sin(t * 1.2)
+		sun.BackgroundTransparency = 0.78 + 0.1 * k
+		core.BackgroundTransparency = 0.7 + 0.12 * (1 - k)
+		for _, e in ipairs(embers) do
+			e.y -= e.sp * dt
+			if e.y < -6 then e.y, e.x = FXH + 6, rnd(0, FXW) end
+			e.o.Position = UDim2.fromOffset(e.x + math.sin(t + e.ph) * 8, e.y)
+			e.o.BackgroundTransparency = math.clamp(e.y / FXH * 0.9, 0.1, 0.95)
+		end
+	end
+end
+
+FXMAP.sakura = function()
+	local ps = {}
+	for i = 1, 16 do
+		local o = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(math.random(7, 11), math.random(4, 6)), BackgroundColor3 = (i % 2 == 0) and T.a or T.b, BackgroundTransparency = rnd(0.1, 0.4) })
+		mkRound(o)
+		ps[i] = { o = o, x = rnd(0, FXW), y = rnd(0, FXH), ph = rnd(0, 6.28), sp = rnd(16, 34), dr = rnd(8, 24), rot = rnd(0, 360), vr = rnd(-80, 80) }
+	end
+	return function(dt, t)
+		for _, p in ipairs(ps) do
+			p.y += p.sp * dt
+			p.x += p.dr * dt
+			p.rot += p.vr * dt
+			if p.y > FXH + 8 or p.x > FXW + 12 then p.y, p.x = -8, rnd(-30, FXW) end
+			p.o.Position = UDim2.fromOffset(p.x + math.sin(t * 1.6 + p.ph) * 10, p.y)
+			p.o.Rotation = p.rot
+		end
+	end
+end
+
+FXMAP.ocean = function()
+	local layers = {}
+	local n = 30
+	local bw = FXW / n
+	for l = 1, 2 do
+		local cols = {}
+		for i = 1, n do
+			cols[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(bw + 1, 12), BackgroundColor3 = (l == 1) and T.b or T.a, BackgroundTransparency = (l == 1) and 0.7 or 0.8 })
+			cols[i].Position = UDim2.fromOffset((i - 1) * bw, FXH)
+		end
+		layers[l] = cols
+	end
+	local bubbles = {}
+	for i = 1, 8 do bubbles[i] = { o = dot(math.random(3, 6), T.b, 0.5), x = rnd(0, FXW), y = rnd(FXH * 0.5, FXH), sp = rnd(10, 26) } end
+	return function(dt, t)
+		local sp = effectSpeed / 38
+		for l, cols in ipairs(layers) do
+			for i, c in ipairs(cols) do
+				local h = 20 + l * 6 + 14 * math.sin(i * 0.45 + t * (1.4 + l * 0.5) * sp) + 6 * math.sin(i * 0.9 - t * 1.1)
+				c.Size = UDim2.fromOffset(bw + 1, h)
+			end
+		end
+		for _, b in ipairs(bubbles) do
+			b.y -= b.sp * dt
+			if b.y < FXH * 0.4 then b.y, b.x = FXH - 4, rnd(0, FXW) end
+			b.o.Position = UDim2.fromOffset(b.x, b.y)
+		end
+	end
+end
+
+FXMAP.gold = function()
+	local gl = {}
+	for i = 1, 14 do
+		local h = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1 })
+		local bars = {}
+		for _, sz in ipairs({ UDim2.new(1, 0, 0, 2), UDim2.new(0, 2, 1, 0) }) do
+			local bar = new("Frame", { Parent = h, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = sz, BackgroundColor3 = (i % 2 == 0) and T.a or T.b, BorderSizePixel = 0 })
+			bars[#bars + 1] = bar
+		end
+		gl[i] = { h = h, bars = bars, x = rnd(10, FXW - 10), y = rnd(10, FXH - 10), ph = rnd(0, 6.28), sp = rnd(1.2, 2.4) }
+		h.Position = UDim2.fromOffset(gl[i].x, gl[i].y)
+	end
+	return function(dt, t)
+		for _, g in ipairs(gl) do
+			local k = 0.5 + 0.5 * math.sin(t * g.sp + g.ph)
+			local s = 4 + 12 * k
+			g.h.Size = UDim2.fromOffset(s, s)
+			g.h.Rotation = k * 45
+			for _, b in ipairs(g.bars) do b.BackgroundTransparency = 1 - k end
+			if k < 0.02 then g.x, g.y = rnd(10, FXW - 10), rnd(10, FXH - 10) g.h.Position = UDim2.fromOffset(g.x, g.y) end
+		end
+	end
+end
+
+FXMAP.matrix = function()
+	local cols = {}
+	local n = 16
+	local cw = FXW / n
+	local function rtext()
+		local t = {}
+		for i = 1, 9 do t[i] = (math.random() < 0.5) and "0" or "1" end
+		return table.concat(t, "\n")
+	end
+	for i = 1, n do
+		local o = fxNew("TextLabel", {
+			Size = UDim2.fromOffset(cw, 110), BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 12,
+			TextColor3 = T.a, TextTransparency = 0.55, Text = rtext(), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+		})
+		cols[i] = { o = o, x = (i - 1) * cw, y = rnd(-FXH, FXH), sp = rnd(60, 140) }
+	end
+	local acc = 0
+	return function(dt)
+		acc += dt
+		local reroll = acc > 0.14
+		if reroll then acc = 0 end
+		for _, c in ipairs(cols) do
+			c.y += c.sp * dt * (effectSpeed / 125)
+			if c.y > FXH then c.y, c.sp = -110, rnd(60, 140) end
+			c.o.Position = UDim2.fromOffset(c.x, c.y)
+			if reroll and math.random() < 0.3 then c.o.Text = rtext() end
+		end
+	end
+end
+
+buildFx = function(th)
+	fxClear()
+	local maker = FXMAP[th.fx]
+	if maker then
+		local ok, st = pcall(maker)
+		if ok then fxStep = st end
+	end
+end
+
+-- ABAS + COMPONENTES (estilo do .lua) -----------------------------------------------------------------------------
+local Tabs, curTab = {}, nil
 local function selectTab(name)
 	curTab = name
-	for n, p in pairs(pages) do p.Visible = (n == name) end
+	for n, t in pairs(Tabs) do
+		local on = n == name
+		t.page.Visible = on
+		tween(t.btn, 0.2, { BackgroundTransparency = on and 0.84 or 1 })
+		tween(t.bar, 0.2, { BackgroundTransparency = on and 0 or 1 })
+	end
+	HeaderTitle.Text = string.upper(name)
 	refreshAll()
 end
-local function addTab(name)
-	local b = new("TextButton", {
-		Parent = side, Size = UDim2.new(1, -14, 0, 36), AutoButtonColor = false,
-		Font = Enum.Font.Bangers, Text = string.upper(name), TextSize = 18,
-	})
-	mkCorner(b, 6)
-	reg(function()
-		local sel = (curTab == name)
-		b.BackgroundColor3 = sel and T.a or T.item
-		b.TextColor3 = sel and T.bg or T.dim
-	end)
-	local p = new("ScrollingFrame", {
-		Parent = content, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false,
-		ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, BorderSizePixel = 0,
-	})
-	paint(p, { ScrollBarImageColor3 = "a" })
-	new("UIListLayout", { Parent = p, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
-	new("UIPadding", { Parent = p, PaddingRight = UDim.new(0, 6) })
-	pages[name] = p
-	track(b.Activated:Connect(function() selectTab(name) end))
-	return p
-end
 
-local function notify(title, message, enabled)
-	local card = new("Frame", { Parent = gui, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 320, 0, 58), Size = UDim2.fromOffset(280, 54), BackgroundColor3 = T.panel, ZIndex = 50 })
-	mkCorner(card, 8)
-	local edge = mkStroke(card, enabled and "a" or "line", 1.5)
-	local h = new("TextLabel", { Parent = card, Position = UDim2.fromOffset(12, 5), Size = UDim2.new(1, -20, 0, 20), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = title, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.text, ZIndex = 51 })
-	local b = new("TextLabel", { Parent = card, Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 18), BackgroundTransparency = 1, Font = Enum.Font.Gotham, Text = message, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.dim, ZIndex = 51 })
-	TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Quint), { Position = UDim2.new(1, -12, 0, 58) }):Play()
-	task.delay(2.4, function() if card.Parent then local tw = TweenService:Create(card, TweenInfo.new(0.2), { Position = UDim2.new(1, 320, 0, 58) }); tw:Play(); tw.Completed:Once(function() card:Destroy() end) end end)
-end
-
-local function toggleRow(page, text, callback)
-	local row = new("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 48) })
-	mkCorner(row, 8)
-	paint(row, { BackgroundColor3 = "item" })
-	local st = mkStroke(row, "line", 1.5)
-	local bar = new("Frame", { Parent = row, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(4, 28), BorderSizePixel = 0 })
-	paint(bar, { BackgroundColor3 = "a" })
+local function createTab(name, icon)
+	local btn = new("TextButton", {
+		Parent = TabList, Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+	})
+	mkCorner(btn, 8)
+	paint(btn, { BackgroundColor3 = "a" })
+	local bar = new("Frame", {
+		Parent = btn, Size = UDim2.fromOffset(3, 16), Position = UDim2.new(0, 4, 0.5, -8),
+		BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+	})
+	mkCorner(bar, 2)
+	mkGrad(bar, "a", "b", 90)
 	local lbl = new("TextLabel", {
-		Parent = row, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -86, 1, 0), BackgroundTransparency = 1,
-		Font = Enum.Font.Bangers, Text = string.upper(text), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = btn, Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+		Text = icon .. " " .. name, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	paint(lbl, { TextColor3 = "text" })
-	local sw = new("TextButton", {
-		Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(48, 24),
-		Text = "", AutoButtonColor = false,
+	reg(function() lbl.TextColor3 = (curTab == name) and T.text or T.dim end)
+	local page = new("ScrollingFrame", {
+		Parent = PageHolder, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false,
 	})
-	mkCorner(sw, 12)
-	local knob = new("Frame", { Parent = sw, Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = Color3.new(1, 1, 1) })
-	mkCorner(knob, 9)
-	local on = false
-	reg(function()
-		sw.BackgroundColor3 = on and T.a or T.off
-		st.Color = on and T.a or T.line
-	end)
-	local function set(v)
-		on = v
-		TweenService:Create(sw, TweenInfo.new(0.2), { BackgroundColor3 = on and T.a or T.off }):Play()
-		TweenService:Create(st, TweenInfo.new(0.2), { Color = on and T.a or T.line }):Play()
-		TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { Position = on and UDim2.fromOffset(27, 3) or UDim2.fromOffset(3, 3) }):Play()
-		notify(text, on and "Activated" or "Deactivated", on)
-		task.spawn(callback, on)
+	paint(page, { ScrollBarImageColor3 = "a" })
+	new("UIListLayout", { Parent = page, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	new("UIPadding", { Parent = page, PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) })
+	Tabs[name] = { btn = btn, bar = bar, lbl = lbl, page = page }
+	track(btn.MouseButton1Click:Connect(function() selectTab(name) end))
+	return page
+end
+
+local function rowFrame(page, height, interactive)
+	local r = new(interactive and "TextButton" or "Frame", { Parent = page, Size = UDim2.new(1, 0, 0, height or 38), BorderSizePixel = 0 })
+	mkCorner(r, 8)
+	paint(r, { BackgroundColor3 = "item" })
+	if interactive then
+		r.Text = ""
+		r.AutoButtonColor = false
+		r.MouseEnter:Connect(function() tween(r, 0.12, { BackgroundColor3 = T.hov }) end)
+		r.MouseLeave:Connect(function() tween(r, 0.12, { BackgroundColor3 = T.item }) end)
 	end
-	track(sw.Activated:Connect(function() set(not on) end))
+	return r
+end
+
+local function rowLabel(parent, text, size, role)
+	local l = new("TextLabel", {
+		Parent = parent, Size = size or UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+		Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	paint(l, { TextColor3 = role or "text" })
+	return l
+end
+
+local function addSection(page, text)
+	local l = new("TextLabel", {
+		Parent = page, Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1,
+		Text = string.upper(text), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	paint(l, { TextColor3 = "a" })
+end
+
+local function addNote(page, text, height, role)
+	local row = rowFrame(page, height or 40)
+	mkStroke(row, "line", 1)
+	local l = new("TextLabel", {
+		Parent = row, Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+		Text = text, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+	})
+	paint(l, { TextColor3 = role or "text" })
+	return l
+end
+
+-- toggle: notifica "Ativado/Desativado" no padrao do .lua
+local function addToggle(page, text, cb)
+	local row = rowFrame(page, 40, true)
+	rowLabel(row, text)
+	local sw = new("Frame", { Parent = row, Size = UDim2.fromOffset(40, 20), Position = UDim2.new(1, -52, 0.5, -10), BorderSizePixel = 0 })
+	mkRound(sw)
+	local knob = new("Frame", { Parent = sw, Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	mkRound(knob)
+	local on = false
+	reg(function() sw.BackgroundColor3 = on and T.a or T.off end)
+	local function set(v)
+		on = v and true or false
+		tween(knob, 0.15, { Position = on and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3) })
+		tween(sw, 0.15, { BackgroundColor3 = on and T.a or T.off })
+		notify(text, on and "Ativado" or "Desativado", on and "on" or "off")
+		task.spawn(cb, on)
+	end
+	track(row.MouseButton1Click:Connect(function() set(not on) end))
 	return set
 end
 
--- Helpers de personagem ------------------------------------------------------------------------------------------
+local function addSlider(page, text, min, max, default, cb)
+	local row = rowFrame(page, 52)
+	rowLabel(row, text, UDim2.new(1, -90, 0, 28))
+	local valL = new("TextLabel", {
+		Parent = row, Size = UDim2.new(0, 70, 0, 28), Position = UDim2.new(1, -82, 0, 0), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	paint(valL, { TextColor3 = "a" })
+	local bar = new("Frame", { Parent = row, Size = UDim2.new(1, -24, 0, 6), Position = UDim2.new(0, 12, 0, 36), BorderSizePixel = 0 })
+	mkRound(bar)
+	paint(bar, { BackgroundColor3 = "off" })
+	local fill = new("Frame", { Parent = bar, Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	mkRound(fill)
+	mkGrad(fill, "a", "b", 0)
+	local knob = new("Frame", {
+		Parent = fill, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0,
+	})
+	mkRound(knob)
+	paint(knob, { BackgroundColor3 = "text" })
+	local hit = new("TextButton", { Parent = row, Size = UDim2.new(1, -24, 0, 26), Position = UDim2.new(0, 12, 0, 26), BackgroundTransparency = 1, Text = "", AutoButtonColor = false })
+
+	local function show(v)
+		valL.Text = tostring(math.floor(v + 0.5))
+		fill.Size = UDim2.fromScale(math.clamp((v - min) / (max - min), 0, 1), 1)
+	end
+	show(default)
+	local dragging = false
+	local function setFromX(x)
+		local a = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+		local v = math.floor(min + (max - min) * a + 0.5)
+		show(v)
+		cb(v)
+	end
+	track(hit.InputBegan:Connect(function(i)
+		if isPointer(i) then
+			dragging = true
+			page.ScrollingEnabled = false
+			setFromX(i.Position.X)
+		end
+	end))
+	track(UIS.InputChanged:Connect(function(i)
+		if dragging and isMove(i) then setFromX(i.Position.X) end
+	end))
+	track(UIS.InputEnded:Connect(function(i)
+		if dragging and isPointer(i) then
+			dragging = false
+			page.ScrollingEnabled = true
+		end
+	end))
+	return { set = show }
+end
+
+-- Helpers de personagem ---------------------------------------------------------------------------------------------
 local function char() return lp.Character end
 local function hrp() local c = char() return c and c:FindFirstChild("HumanoidRootPart") end
 local function hum() local c = char() return c and c:FindFirstChildOfClass("Humanoid") end
@@ -296,14 +918,23 @@ local function pivotOf(o)
 	if o:IsA("Model") then return o:GetPivot() end
 	if o:IsA("BasePart") then return o.CFrame end
 end
+local function waitPath(root, names, timeout)
+	local o = root
+	for _, n in ipairs(names) do
+		if not o then return nil end
+		o = o:FindFirstChild(n) or o:WaitForChild(n, timeout or 5)
+	end
+	return o
+end
 
--- Toque simulado -----------------------------------------------------------------------------------------------------------
--- escolhe um ponto da tela fora do hub (janela, botao, marca) para o toque nao cair na UI
+-- Toque simulado ------------------------------------------------------------------------------------------------------
+-- escolhe um ponto da tela fora do hub (janela, watermark, packs) para o toque nao cair na UI
+local packsGui -- definido na aba Farm
 local function tapPoint()
-	local cam = workspace.CurrentCamera
-	local v = cam.ViewportSize
-	local blockers = { watermark }
-	if winHolder.Visible then blockers[#blockers + 1] = winHolder end
+	local v = cam().ViewportSize
+	local blockers = { Watermark }
+	if Window.Visible then blockers[#blockers + 1] = Window end
+	if packsGui and packsGui.Visible then blockers[#blockers + 1] = packsGui end
 	for _, c in ipairs({ { 0.5, 0.94 }, { 0.82, 0.9 }, { 0.2, 0.94 }, { 0.93, 0.5 }, { 0.5, 0.985 } }) do
 		local x, y = v.X * c[1], v.Y * c[2]
 		local clear = true
@@ -335,7 +966,7 @@ local function simulateTap()
 	return ok
 end
 
--- Farm Robot -----------------------------------------------------------------------------------------------------------------
+-- Farm Robot ------------------------------------------------------------------------------------------------------------
 local robotOn, returnCF = false, nil
 local function getBat()
 	local c = char()
@@ -351,7 +982,7 @@ local function robotLoop()
 			if bat and bat.Parent ~= char() then h:EquipTool(bat) end
 
 			if not (target and target.Parent) then
-				local folder = workspace:FindFirstChild(CFG.RobotFolder)
+				local folder = Workspace:FindFirstChild(CFG.RobotFolder)
 				target = folder and folder:GetChildren()[1] or nil
 			end
 			if target then
@@ -385,7 +1016,7 @@ local function setRobot(on)
 	end
 end
 
--- Coleta de celulas -------------------------------------------------------------------------------------------------------------
+-- Coleta de celulas -----------------------------------------------------------------------------------------------------
 local cellOn, cellCache, cellStamp = false, {}, 0
 local function matchesCell(n)
 	n = n:lower()
@@ -394,14 +1025,20 @@ end
 local function refreshCells()
 	if os.clock() - cellStamp < 3 then return end
 	cellStamp, cellCache = os.clock(), {}
-	for _, d in ipairs(workspace:GetDescendants()) do
+	for _, d in ipairs(Workspace:GetDescendants()) do
 		if (d:IsA("BasePart") or d:IsA("Model")) and matchesCell(d.Name) then
 			cellCache[#cellCache + 1] = d
 		end
 	end
 end
+local cellToggle
 local function cellLoop()
-	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Game"):WaitForChild("ColetarCelula")
+	local remote = waitPath(ReplicatedStorage, { "Remotes", "Game", "ColetarCelula" }, 5)
+	if not remote then
+		notify("Coletar Celulas", "Remote ColetarCelula nao encontrado", "error", 4)
+		if cellOn and cellToggle then cellToggle(false) end
+		return
+	end
 	while cellOn and alive do
 		refreshCells()
 		local root = hrp()
@@ -431,24 +1068,33 @@ local function setCell(on)
 	if on then task.spawn(cellLoop) end
 end
 
--- Aba Farm ------------------------------------------------------------------------------------------------------------------------------
-local farm = addTab("Farm")
-toggleRow(farm, "Farm Robot", setRobot)
-toggleRow(farm, "Coletar Celulas", setCell)
+-- Auto Dig: clique em loop a 0.5 ms; a viagem ate 3071,-1798,1942 acontece UMA vez ---------------------------------
+local digOn, digConn, desertBusy = false, nil, false
+local digToggle
 
-local digOn = false
-local function digLoop()
-	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Game"):WaitForChild("Escavacao")
-	while digOn and alive do
-		pcall(function() remote:FireServer("Iniciar") end)
-		task.wait(CFG.DigInterval)
-	end
+local function stopDigLoop()
+	if digConn then digConn:Disconnect() digConn = nil end
 end
+local function startDigLoop(remote)
+	stopDigLoop()
+	local acc = 0
+	digConn = RunService.Heartbeat:Connect(function(dt)
+		if not digOn or not alive then return end
+		acc += dt
+		local n = math.floor(acc / CFG.DigInterval)
+		if n < 1 then return end
+		if n > CFG.DigMaxPerFrame then n = CFG.DigMaxPerFrame acc = 0 else acc -= n * CFG.DigInterval end
+		for _ = 1, n do
+			pcall(remote.FireServer, remote, "Iniciar")
+		end
+	end)
+end
+
 local function nearestPrompt(maxDistance)
 	local root = hrp()
 	if not root then return nil end
 	local best, bestDistance = nil, maxDistance or 18
-	for _, obj in ipairs(workspace:GetDescendants()) do
+	for _, obj in ipairs(Workspace:GetDescendants()) do
 		if obj:IsA("ProximityPrompt") and obj.Enabled then
 			local part = obj.Parent and (obj.Parent:IsA("Attachment") and obj.Parent.Parent or obj.Parent)
 			if part and part:IsA("BasePart") then
@@ -461,14 +1107,14 @@ local function nearestPrompt(maxDistance)
 	return best
 end
 
-local desertSequenceBusy = false
 local function runDesertSequence()
-	if desertSequenceBusy then return end
-	desertSequenceBusy = true
+	if desertBusy then return end
+	desertBusy = true
+	local function stillOn() return digOn and alive end
 	local root = hrp()
-	if root then root.CFrame = CFrame.new(-31, 3, 1848) end
+	if root then root.CFrame = CFG.DesertSpot end
 	task.wait(0.35)
-	if not digOn or not alive then desertSequenceBusy = false return end
+	if not stillOn() then desertBusy = false return end
 	local prompt = nearestPrompt(30)
 	if prompt then
 		local hold = math.max(0, prompt.HoldDuration)
@@ -477,152 +1123,240 @@ local function runDesertSequence()
 		pcall(function() prompt:InputHoldEnd() end)
 	end
 	task.wait(3)
-	if not digOn or not alive then desertSequenceBusy = false return end
-	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Game"):WaitForChild("MapaDeserto")
-	pcall(function() remote:FireServer({ Acao = "Viajar" }) end)
+	if not stillOn() then desertBusy = false return end
+	local travel = waitPath(ReplicatedStorage, { "Remotes", "Game", "MapaDeserto" }, 5)
+	if not travel then
+		notify("Auto Dig", "Remote MapaDeserto nao encontrado", "error", 4)
+		desertBusy = false
+		return
+	end
+	pcall(function() travel:FireServer({ Acao = "Viajar" }) end)
 	task.wait(3)
-	if not digOn or not alive then desertSequenceBusy = false return end
+	if not stillOn() then desertBusy = false return end
 	root = hrp()
-	if root then root.CFrame = CFrame.new(3071, -1798, 1942) end
-	desertSequenceBusy = false
+	if root then root.CFrame = CFG.DigFinalSpot end
+	desertBusy = false
 end
 
-toggleRow(farm, "Auto Dig", function(on)
+-- ABA FARM ------------------------------------------------------------------------------------------------------------
+local farm = createTab("Farm", "⛏")
+addSection(farm, "Automacao")
+addToggle(farm, "Farm Robot", setRobot)
+cellToggle = addToggle(farm, "Coletar Celulas", setCell)
+digToggle = addToggle(farm, "Auto Dig", function(on)
 	digOn = on
-	if on then
-		task.spawn(runDesertSequence)
-		task.spawn(digLoop)
-	end
+	if not on then stopDigLoop() return end
+	task.spawn(function()
+		local remote = waitPath(ReplicatedStorage, { "Remotes", "Game", "Escavacao" }, 5)
+		if not digOn then return end
+		if not remote then
+			notify("Auto Dig", "Remote Escavacao nao encontrado", "error", 4)
+			digToggle(false)
+			return
+		end
+		startDigLoop(remote)
+	end)
+	task.spawn(runDesertSequence)
 end)
 
--- PACKS: independent floating window with a live 3D preview for each Workspace.Interactive.VendaCartas.Packs child.
-local packsGui = new("Frame", { Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 310), BackgroundColor3 = T.panel, Visible = false, ZIndex = 20 })
+-- PACKS: janela flutuante independente, com preview 3D de cada filho de Workspace.Interactive.VendaCartas.Packs
+addSection(farm, "Packs")
+packsGui = new("Frame", {
+	Parent = Gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 310),
+	BackgroundColor3 = Color3.new(1, 1, 1), Visible = false, ZIndex = 20,
+})
 mkCorner(packsGui, 12)
+mkGrad(packsGui, "panel", "bg", 90)
 mkSpinStroke(packsGui, 2)
 local packsHead = new("Frame", { Parent = packsGui, Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Active = true, ZIndex = 21 })
-local packsTitle = new("TextLabel", { Parent = packsHead, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -80, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.Bangers, Text = "PACKS", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.text, ZIndex = 22 })
-local packsMin = new("TextButton", { Parent = packsHead, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(28, 26), BackgroundColor3 = T.item, Text = "−", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = T.text, ZIndex = 22 })
+local packsTitle = new("TextLabel", {
+	Parent = packsHead, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -80, 1, 0), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack, Text = "PACKS", TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22,
+})
+paint(packsTitle, { TextColor3 = "text" })
+local packsMin = new("TextButton", {
+	Parent = packsHead, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(28, 26),
+	Text = "−", Font = Enum.Font.GothamBold, TextSize = 18, ZIndex = 22, AutoButtonColor = false,
+})
 mkCorner(packsMin, 6)
-local packsBody = new("ScrollingFrame", { Parent = packsGui, Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 1, -50), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 21 })
+paint(packsMin, { BackgroundColor3 = "item", TextColor3 = "text" })
+local packsBody = new("ScrollingFrame", {
+	Parent = packsGui, Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 1, -50), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 21,
+})
+paint(packsBody, { ScrollBarImageColor3 = "a" })
 new("UIListLayout", { Parent = packsBody, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
-local packsMini = new("TextButton", { Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 34), BackgroundColor3 = T.panel, Text = "PACKS  ▢", Font = Enum.Font.Bangers, TextSize = 18, TextColor3 = T.text, Visible = false, ZIndex = 25 })
+local packsMini = new("TextButton", {
+	Parent = Gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 34),
+	Text = "PACKS  ▢", Font = Enum.Font.GothamBlack, TextSize = 14, Visible = false, ZIndex = 25, AutoButtonColor = false,
+})
 mkCorner(packsMini, 8)
+paint(packsMini, { BackgroundColor3 = "panel", TextColor3 = "text" })
 mkSpinStroke(packsMini, 1.5)
-local function clearPackCards() for _, c in ipairs(packsBody:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end end
+
+local function clearPackCards()
+	for _, c in ipairs(packsBody:GetChildren()) do
+		if not c:IsA("UIListLayout") then c:Destroy() end
+	end
+end
 local function buildPackCards()
 	clearPackCards()
-	local folder = workspace:FindFirstChild("Interactive") and workspace.Interactive:FindFirstChild("VendaCartas") and workspace.Interactive.VendaCartas:FindFirstChild("Packs")
+	local folder = waitPath(Workspace, { "Interactive", "VendaCartas", "Packs" }, 0.5)
 	if not folder then
-		local empty = new("TextLabel", { Parent = packsBody, Size = UDim2.new(1, -4, 0, 44), BackgroundTransparency = 1, Text = "Packs folder not found", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.dim })
+		new("TextLabel", {
+			Parent = packsBody, Size = UDim2.new(1, -4, 0, 44), BackgroundTransparency = 1, Text = "Packs folder not found",
+			Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.dim, ZIndex = 22,
+		})
 		return
 	end
 	for _, pack in ipairs(folder:GetChildren()) do
-		local cardPack = new("Frame", { Parent = packsBody, Size = UDim2.new(1, -4, 0, 112), BackgroundColor3 = T.item })
+		local cardPack = new("Frame", { Parent = packsBody, Size = UDim2.new(1, -4, 0, 112), BackgroundColor3 = T.item, ZIndex = 22 })
 		mkCorner(cardPack, 9)
-		local finalName = pack.Name
-		local nameLabel = new("TextLabel", { Parent = cardPack, Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -112, 0, 22), BackgroundTransparency = 1, Text = finalName, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.text })
-		local viewport = new("ViewportFrame", { Parent = cardPack, Position = UDim2.fromOffset(10, 32), Size = UDim2.fromOffset(72, 72), BackgroundColor3 = T.bg, BorderSizePixel = 0 })
+		new("TextLabel", {
+			Parent = cardPack, Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -112, 0, 22), BackgroundTransparency = 1, Text = pack.Name,
+			Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.text, ZIndex = 23,
+		})
+		local viewport = new("ViewportFrame", { Parent = cardPack, Position = UDim2.fromOffset(10, 32), Size = UDim2.fromOffset(72, 72), BackgroundColor3 = T.bg, BorderSizePixel = 0, ZIndex = 23 })
 		mkCorner(viewport, 7)
-		local world = Instance.new("WorldModel"); world.Parent = viewport
-		local clone = pack:Clone(); clone.Parent = world
-		local cam = Instance.new("Camera"); cam.Parent = viewport; viewport.CurrentCamera = cam
-		local cf, size
-		pcall(function() if clone:IsA("Model") then cf, size = clone:GetBoundingBox() elseif clone:IsA("BasePart") then cf, size = clone.CFrame, clone.Size end end)
-		if cf and size then cam.CFrame = CFrame.new(cf.Position + Vector3.new(size.Magnitude * 1.4, size.Magnitude * 0.8, size.Magnitude * 1.4), cf.Position) end
-		local tp = new("TextButton", { Parent = cardPack, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(88, 30), BackgroundColor3 = T.a, Text = "TP", Font = Enum.Font.Bangers, TextSize = 18, TextColor3 = T.bg })
+		pcall(function()
+			local world = Instance.new("WorldModel")
+			world.Parent = viewport
+			local clone = pack:Clone()
+			clone.Parent = world
+			local vcam = Instance.new("Camera")
+			vcam.Parent = viewport
+			viewport.CurrentCamera = vcam
+			local cf, size
+			if clone:IsA("Model") then cf, size = clone:GetBoundingBox()
+			elseif clone:IsA("BasePart") then cf, size = clone.CFrame, clone.Size end
+			if cf and size then
+				vcam.CFrame = CFrame.new(cf.Position + Vector3.new(size.Magnitude * 1.4, size.Magnitude * 0.8, size.Magnitude * 1.4), cf.Position)
+			end
+		end)
+		local tp = new("TextButton", {
+			Parent = cardPack, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(88, 30),
+			BackgroundColor3 = T.a, Text = "TP", Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = T.bg, ZIndex = 23,
+		})
 		mkCorner(tp, 7)
-		track(tp.Activated:Connect(function() local r = hrp(); local pivot = pivotOf(pack); if r and pivot then r.CFrame = pivot + Vector3.new(0, 3, 0) end end))
+		tp.Activated:Connect(function()
+			local r, pivot = hrp(), pivotOf(pack)
+			if r and pivot then r.CFrame = pivot + Vector3.new(0, 3, 0) end
+		end)
 	end
 end
 local function setPacksVisible(v)
 	packsGui.Visible = v
-	if v then packsMini.Visible = false; buildPackCards() end
+	if v then
+		packsMini.Visible = false
+		buildPackCards()
+	else
+		packsMini.Visible = false
+	end
 end
-track(packsMin.Activated:Connect(function() packsGui.Visible = false; packsMini.Visible = true end))
-track(packsMini.Activated:Connect(function() packsMini.Visible = false; packsGui.Visible = true; buildPackCards() end))
-draggable(packsHead, packsGui)
-toggleRow(farm, "Show Packs", setPacksVisible)
+track(packsMin.Activated:Connect(function() packsGui.Visible = false packsMini.Visible = true end))
+makeDraggable(packsMini, packsMini, function() packsMini.Visible = false packsGui.Visible = true buildPackCards() end, true)
+makeDraggable(packsHead, packsGui, nil, "center")
+addToggle(farm, "Show Packs", setPacksVisible)
 
-
--- Aba Speed Changer ------------------------------------------------------------------------------------------------------------------------------
-local spd = addTab("Speed Changer")
-local BAR_MAX = 100
+-- ABA SPEED CHANGER -----------------------------------------------------------------------------------------------
+local spd = createTab("Speed Changer", "⚡")
 local baseSpeed = (hum() and hum().WalkSpeed) or 16
-local WHITE = Color3.new(1, 1, 1)
+local wantedSpeed, humConn = nil, nil
 
-local card = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 96), BackgroundColor3 = WHITE })
+addSection(spd, "Velocidade")
+
+-- painel ao vivo: WalkSpeed definido x velocidade real medida
+local card = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 122), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
 mkCorner(card, 10)
 mkGrad(card, "item", "panel", 90)
 mkSpinStroke(card, 2)
-local cap = new("TextLabel", {
-	Parent = card, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
-	Font = Enum.Font.Bangers, Text = "VELOCIDADE REAL", TextSize = 16,
+local function capLabel(text, x, align)
+	local l = new("TextLabel", {
+		Parent = card, Position = UDim2.new(x, align == Enum.TextXAlignment.Left and 14 or 0, 0, 8), Size = UDim2.new(0.5, -14, 0, 14),
+		BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = text, TextSize = 11, TextXAlignment = align,
+	})
+	paint(l, { TextColor3 = "dim" })
+	return l
+end
+capLabel("WALKSPEED", 0, Enum.TextXAlignment.Left)
+capLabel("REAL (studs/s)", 0.5, Enum.TextXAlignment.Right)
+local liveL = new("TextLabel", {
+	Parent = card, Position = UDim2.fromOffset(14, 22), Size = UDim2.new(0.5, -14, 0, 48), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack, Text = "--", TextSize = 38, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
 })
-paint(cap, { TextColor3 = "dim" })
-local live = new("TextLabel", {
-	Parent = card, Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1,
-	Font = Enum.Font.Bangers, Text = "--", TextSize = 46, TextColor3 = WHITE,
+mkGrad(liveL, "text", "a", 0)
+local realL = new("TextLabel", {
+	Parent = card, Position = UDim2.new(0.5, 0, 0, 22), Size = UDim2.new(0.5, -14, 0, 48), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack, Text = "--", TextSize = 38, TextXAlignment = Enum.TextXAlignment.Right,
 })
-mkGrad(live, "text", "a", 0)
-local barBg = new("Frame", { Parent = card, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 76), Size = UDim2.new(1, -28, 0, 8), BorderSizePixel = 0 })
+paint(realL, { TextColor3 = "text" })
+local cardDiv = new("Frame", { Parent = card, Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.new(0, 1, 0, 52), BorderSizePixel = 0 })
+paint(cardDiv, { BackgroundColor3 = "off" })
+local barBg = new("Frame", { Parent = card, Position = UDim2.fromOffset(14, 82), Size = UDim2.new(1, -28, 0, 8), BorderSizePixel = 0 })
 mkCorner(barBg, 4)
 paint(barBg, { BackgroundColor3 = "off" })
-local barFill = new("Frame", { Parent = barBg, Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
+local barFill = new("Frame", { Parent = barBg, Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
 mkCorner(barFill, 4)
 mkGrad(barFill, "a", "b", 0)
+local targetL = new("TextLabel", {
+	Parent = card, Position = UDim2.fromOffset(14, 96), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamMedium, Text = "Alvo: --", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+})
+paint(targetL, { TextColor3 = "dim" })
+local baseL = new("TextLabel", {
+	Parent = card, Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamMedium, Text = "Base: " .. math.floor(baseSpeed + 0.5), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right,
+})
+paint(baseL, { TextColor3 = "dim" })
 
+local slider -- criado depois; applySpeed atualiza o visual dele
+local box
+local function applySpeed(v, fromSlider)
+	v = math.clamp(tonumber(v) or 0, 0, CFG.SpeedMax)
+	wantedSpeed = v
+	local h = hum()
+	if h then h.WalkSpeed = v end
+	if box then box.Text = tostring(math.floor(v + 0.5)) end
+	if slider and not fromSlider then slider.set(v) end
+end
+
+slider = addSlider(spd, "Velocidade", 0, CFG.SpeedMax, math.clamp(baseSpeed, 0, CFG.SpeedMax), function(v) applySpeed(v, true) end)
+
+-- campo de texto + SET
 local inRow = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
-local box = new("TextBox", {
-	Parent = inRow, Size = UDim2.new(1, -78, 1, 0), ClearTextOnFocus = false,
-	Font = Enum.Font.GothamBold, PlaceholderText = "Digite a velocidade...", Text = "", TextSize = 14,
+box = new("TextBox", {
+	Parent = inRow, Size = UDim2.new(1, -78, 1, 0), ClearTextOnFocus = false, Font = Enum.Font.GothamBold,
+	PlaceholderText = "Digite a velocidade...", Text = "", TextSize = 14,
 })
 mkCorner(box, 8)
 paint(box, { BackgroundColor3 = "item", TextColor3 = "text", PlaceholderColor3 = "dim" })
 mkStroke(box, "line", 1.5)
 local setBtn = new("TextButton", {
 	Parent = inRow, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(70, 40),
-	BackgroundColor3 = WHITE, Font = Enum.Font.Bangers, Text = "SET", TextSize = 24, TextColor3 = WHITE, AutoButtonColor = true,
+	BackgroundColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, Text = "SET", TextSize = 16, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = true,
 })
 mkCorner(setBtn, 8)
 mkGrad(setBtn, "a", "b", 45)
+track(box.FocusLost:Connect(function() if tonumber(box.Text) then applySpeed(box.Text) end end))
+track(setBtn.Activated:Connect(function() if tonumber(box.Text) then applySpeed(box.Text) end end))
 
-local nl = new("TextLabel", {
-	Parent = spd, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Font = Enum.Font.Bangers,
-	Text = "NORMAL SPEED", TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left,
-})
-paint(nl, { TextColor3 = "dim" })
-local btnRow = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1 })
-new("UIListLayout", { Parent = btnRow, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-
-local wantedSpeed
-local function applySpeed(v)
-	v = math.clamp(tonumber(v) or 0, 0, CFG.SpeedMax)
-	wantedSpeed = v
-	local h = hum()
-	if h then h.WalkSpeed = v end
-	box.Text = tostring(math.floor(v))
-end
-track(box.FocusLost:Connect(function()
-	if tonumber(box.Text) then applySpeed(box.Text) end
-end))
-track(setBtn.Activated:Connect(function()
-	if tonumber(box.Text) then applySpeed(box.Text) end
-end))
+-- atalhos: +3 +9 +10 RESET
+local quick = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
+new("UIListLayout", { Parent = quick, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 for _, add in ipairs({ 3, 9, 10 }) do
 	local b = new("TextButton", {
-		Parent = btnRow, Size = UDim2.new(0.25, -5, 1, 0), BackgroundColor3 = WHITE, AutoButtonColor = true,
-		Font = Enum.Font.Bangers, Text = "+" .. add, TextSize = 24, TextColor3 = WHITE,
+		Parent = quick, Size = UDim2.new(0.25, -5, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), AutoButtonColor = true,
+		Font = Enum.Font.GothamBlack, Text = "+" .. add, TextSize = 16, TextColor3 = Color3.new(1, 1, 1),
 	})
 	mkCorner(b, 8)
 	mkGrad(b, "a", "b", 45)
 	track(b.Activated:Connect(function()
 		local h = hum()
-		if h then applySpeed(h.WalkSpeed + add) end
+		applySpeed((wantedSpeed or (h and h.WalkSpeed) or baseSpeed) + add)
 	end))
 end
 local resetBtn = new("TextButton", {
-	Parent = btnRow, Size = UDim2.new(0.25, -5, 1, 0), AutoButtonColor = true,
-	Font = Enum.Font.Bangers, Text = "RESET", TextSize = 20,
+	Parent = quick, Size = UDim2.new(0.25, -5, 1, 0), AutoButtonColor = true, Font = Enum.Font.GothamBlack, Text = "RESET", TextSize = 14,
 })
 mkCorner(resetBtn, 8)
 paint(resetBtn, { BackgroundColor3 = "item", TextColor3 = "a" })
@@ -630,137 +1364,313 @@ mkStroke(resetBtn, "a", 1.5)
 track(resetBtn.Activated:Connect(function()
 	applySpeed(baseSpeed)
 	wantedSpeed = nil
+	targetL.Text = "Alvo: --"
+	notify("Speed Changer", "Voltou para " .. math.floor(baseSpeed + 0.5), "off")
 end))
+
+-- mantem o valor escolhido mesmo se o jogo tentar sobrescrever o WalkSpeed
+local function watchHum(h)
+	if humConn then humConn:Disconnect() humConn = nil end
+	if not h then return end
+	humConn = h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+		if wantedSpeed and h.WalkSpeed ~= wantedSpeed then h.WalkSpeed = wantedSpeed end
+	end)
+end
+watchHum(hum())
 track(lp.CharacterAdded:Connect(function(c)
 	local h = c:WaitForChild("Humanoid", 10)
-	if h and wantedSpeed then h.WalkSpeed = wantedSpeed end
+	if h then
+		if wantedSpeed then h.WalkSpeed = wantedSpeed end
+		watchHum(h)
+	end
 	if robotOn then returnCF = nil end
 end))
 
--- Local prompt fast-interaction helper. Server-owned cooldowns remain server-controlled.
-local promptFastOn = false
-local promptOriginals = {}
-local function setPromptFast(on)
-	promptFastOn = on
-	if on then
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("ProximityPrompt") then
-				if promptOriginals[obj] == nil then promptOriginals[obj] = obj.HoldDuration end
-				obj.HoldDuration = 0
+-- NO PROMPT COOLDOWN: 4 metodos em camadas; se um falhar, o seguinte cobre ----------------------------------------
+-- 1) HoldDuration = 0 (instantaneo)         2) reativa o prompt se o jogo o desligar logo apos o uso
+-- 3) zera atributos *cooldown* do prompt    4) fallback: fireproximityprompt -> InputHoldBegin/End se o toque nao disparar
+-- Obs.: cooldown validado no SERVIDOR continua sendo do servidor; aqui so some o que roda no cliente.
+addSection(spd, "Prompts")
+local weak = { __mode = "k" }
+local noCd = {
+	on = false, orig = setmetatable({}, weak), lastTrig = setmetatable({}, weak), pending = setmetatable({}, weak),
+	conns = {}, attrs = {},
+}
+local function ncTrack(c) noCd.conns[#noCd.conns + 1] = c end
+
+local function fireFallback(p)
+	if not (p and p.Parent) then return false end
+	if typeof(fireproximityprompt) == "function" and pcall(fireproximityprompt, p) then return true end
+	return pcall(function()
+		p:InputHoldBegin()
+		task.wait(math.max(p.HoldDuration, 0.05))
+		p:InputHoldEnd()
+	end)
+end
+
+local function ncPatch(p)
+	if not p:IsA("ProximityPrompt") then return end
+	if noCd.orig[p] == nil then noCd.orig[p] = p.HoldDuration end
+	p.HoldDuration = 0 -- metodo 1
+	ncTrack(p:GetPropertyChangedSignal("HoldDuration"):Connect(function()
+		if noCd.on and p.HoldDuration ~= 0 then p.HoldDuration = 0 end
+	end))
+	ncTrack(p:GetPropertyChangedSignal("Enabled"):Connect(function() -- metodo 2
+		local t = noCd.lastTrig[p]
+		if noCd.on and not p.Enabled and t and os.clock() - t < 10 then p.Enabled = true end
+	end))
+	local holders = { p }
+	if p.Parent then holders[2] = p.Parent end
+	for _, holder in ipairs(holders) do -- metodo 3
+		for name, v in pairs(holder:GetAttributes()) do
+			if type(v) == "number" and v ~= 0 and string.find(string.lower(name), "cooldown", 1, true) then
+				noCd.attrs[#noCd.attrs + 1] = { holder, name, v }
+				pcall(function() holder:SetAttribute(name, 0) end)
 			end
 		end
+	end
+end
+
+local function setNoCd(on)
+	if noCd.on == on then return end
+	noCd.on = on
+	if on then
+		for _, o in ipairs(Workspace:GetDescendants()) do
+			if o:IsA("ProximityPrompt") then pcall(ncPatch, o) end
+		end
+		ncTrack(Workspace.DescendantAdded:Connect(function(o)
+			if o:IsA("ProximityPrompt") then pcall(ncPatch, o) end
+		end))
+		ncTrack(ProximityPromptService.PromptTriggered:Connect(function(p)
+			noCd.lastTrig[p] = os.clock()
+			noCd.pending[p] = nil
+		end))
+		ncTrack(ProximityPromptService.PromptButtonHoldBegan:Connect(function(p) -- metodo 4
+			local stamp = os.clock()
+			noCd.pending[p] = stamp
+			task.delay(0.3, function()
+				if noCd.on and noCd.pending[p] == stamp and (noCd.lastTrig[p] or 0) < stamp then
+					noCd.pending[p] = nil
+					fireFallback(p)
+				end
+			end)
+		end))
+		ncTrack(ProximityPromptService.PromptButtonHoldEnded:Connect(function(p) noCd.pending[p] = nil end))
+		task.spawn(function() -- rede de seguranca do metodo 2 (caso o sinal de Enabled nao dispare)
+			while noCd.on and alive do
+				local now = os.clock()
+				for p, t in pairs(noCd.lastTrig) do
+					if now - t > 10 then noCd.lastTrig[p] = nil
+					elseif p.Parent and not p.Enabled then p.Enabled = true end
+				end
+				task.wait(0.25)
+			end
+		end)
 	else
-		for prompt, duration in pairs(promptOriginals) do if prompt and prompt.Parent then prompt.HoldDuration = duration end end
-		promptOriginals = {}
+		for _, c in ipairs(noCd.conns) do pcall(function() c:Disconnect() end) end
+		noCd.conns = {}
+		for p, h in pairs(noCd.orig) do
+			if p.Parent then pcall(function() p.HoldDuration = h end) end
+		end
+		noCd.orig = setmetatable({}, weak)
+		for _, a in ipairs(noCd.attrs) do pcall(function() a[1]:SetAttribute(a[2], a[3]) end) end
+		noCd.attrs = {}
 	end
 end
-track(workspace.DescendantAdded:Connect(function(obj)
-	if promptFastOn and obj:IsA("ProximityPrompt") then
-		promptOriginals[obj] = obj.HoldDuration
-		obj.HoldDuration = 0
-	end
-end))
-toggleRow(spd, "No Prompt Cooldown", setPromptFast)
-
-
--- Aba Info ---------------------------------------------------------------------------------------------------------------------------------------
-local info = addTab("Info")
-for _, t in ipairs({ "Made By: DarknessHub", "WARNING: I am not responsible if you get banned!", "In development" }) do
-	local l = new("TextLabel", { Parent = info, Size = UDim2.new(1, 0, 0, 38), Font = Enum.Font.GothamBlack, Text = t, TextSize = 14 })
-	mkCorner(l, 8)
-	paint(l, { BackgroundColor3 = "item", TextColor3 = "text" })
-	mkStroke(l, "line", 1)
-end
-local thTitle = new("TextLabel", {
-	Parent = info, Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Font = Enum.Font.Bangers,
-	Text = "THEMES", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left,
+addToggle(spd, "No Prompt Cooldown", setNoCd)
+local ncNote = new("TextLabel", {
+	Parent = spd, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 11,
+	Text = "Metodos: Hold 0  |  Reativar prompt  |  Atributos cooldown  |  Fallback automatico", TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 })
-paint(thTitle, { TextColor3 = "a" })
+paint(ncNote, { TextColor3 = "dim" })
+
+-- ABA INFO ---------------------------------------------------------------------------------------------------------
+local info = createTab("Info", "ℹ")
+addSection(info, "Creditos")
+addNote(info, "Made By: DarknessHub", 40)
+addNote(info, "WARNING: I am not responsible if you get banned!", 44, "a")
+addNote(info, "In development", 40, "dim")
+
+addSection(info, "Themes")
 local grid = new("Frame", { Parent = info, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
-new("UIGridLayout", { Parent = grid, CellSize = UDim2.new(1 / 3, -6, 0, 34), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+new("UIGridLayout", { Parent = grid, CellSize = UDim2.new(1 / 3, -6, 0, 46), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 for _, th in ipairs(THEMES) do
 	local lum = th.a.R * 0.299 + th.a.G * 0.587 + th.a.B * 0.114
+	local tcol = lum > 0.6 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
 	local b = new("TextButton", {
-		Parent = grid, BackgroundColor3 = th.a, AutoButtonColor = true, Font = Enum.Font.Bangers,
-		Text = string.upper(th.n), TextSize = 18, TextColor3 = lum > 0.6 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1),
+		Parent = grid, BackgroundColor3 = th.a, AutoButtonColor = true, Font = Enum.Font.GothamBlack, RichText = true,
+		Text = string.upper(th.n) .. '\n<font size="9">' .. th.fxName .. "</font>", TextSize = 14, TextColor3 = tcol,
 	})
 	mkCorner(b, 6)
 	if th.rainbow then
 		new("UIGradient", { Parent = b, Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 50, 50)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 170, 40)),
-			ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 240, 60)), ColorSequenceKeypoint.new(0.6, Color3.fromRGB(60, 220, 90)),
-			ColorSequenceKeypoint.new(0.8, Color3.fromRGB(60, 140, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 70, 255)),
+			ColorSequenceKeypoint.new(0, rgb(255, 50, 50)), ColorSequenceKeypoint.new(0.2, rgb(255, 170, 40)),
+			ColorSequenceKeypoint.new(0.4, rgb(255, 240, 60)), ColorSequenceKeypoint.new(0.6, rgb(60, 220, 90)),
+			ColorSequenceKeypoint.new(0.8, rgb(60, 140, 255)), ColorSequenceKeypoint.new(1, rgb(170, 70, 255)),
 		}) })
 		b.TextColor3 = Color3.new(1, 1, 1)
 	end
 	local s = new("UIStroke", { Parent = b, Thickness = 2.5, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	reg(function() s.Enabled = (curTheme == th) end)
-	track(b.Activated:Connect(function() applyTheme(th) end))
+	track(b.Activated:Connect(function()
+		applyTheme(th)
+		notify("Theme", th.n .. " - " .. th.fxName, "info", 2)
+	end))
 end
 
-local effectsHidden = false
-toggleRow(info, "Hide Effect", function(on)
+addToggle(info, "Hide Effect", function(on)
 	effectsHidden = on
-	strip.Visible = not on
-	for _, g in ipairs(spinners) do if g.Parent then g.Parent.Enabled = not on end end
+	FX.Visible = not on
+	if on then
+		for _, g in ipairs(spinners) do if g.Parent then g.Rotation = 0 end end
+		if curTheme and curTheme.rainbow then
+			T.a, T.b = curTheme.a, curTheme.b
+			T.line = T.item:Lerp(T.a, 0.35)
+			refreshAll()
+		end
+	end
 end)
 
-selectTab("Farm")
-
--- Abrir / fechar ----------------------------------------------------------------------------------------------------------------------------------------
+-- ABRIR / FECHAR ------------------------------------------------------------------------------------------------------
 local open = false
 local function setOpen(v)
 	open = v
 	if v then
-		winHolder.Visible = true
-		pop.Scale = 0.85
-		TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		Window.Visible = true
+		WScale.Scale = 0.01
+		tween(WScale, 0.25, { Scale = calcScale() }, Enum.EasingStyle.Back)
 	else
-		local t = TweenService:Create(pop, TweenInfo.new(0.18), { Scale = 0.85 })
-		t:Play()
-		t.Completed:Once(function() if not open then winHolder.Visible = false end end)
+		tween(WScale, 0.15, { Scale = 0.01 })
+		task.delay(0.16, function() if not open then Window.Visible = false end end)
 	end
 end
-track(wmClick.Activated:Connect(function() setOpen(not open) end))
-draggable(wmHandle, watermark, function() setOpen(not open) end)
+track(Watermark.Activated:Connect(function() setOpen(not open) end))
+track(CloseBtn.MouseButton1Click:Connect(function() setOpen(false) end))
 track(UIS.InputBegan:Connect(function(input, processed)
 	if not processed and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightShift then
 		setOpen(not open)
 	end
 end))
+track(cam():GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	WmScale.Scale = math.clamp(calcScale(), 0.75, 1)
+	if open then WScale.Scale = calcScale() end
+end))
 
--- Animacao (corrente, bordas, arco-iris, velocidade real) ----------------------------------------------------------------------------------------
-local chainOff, acc = 0, 0
+-- WELCOME (entrada do .lua) ------------------------------------------------------------------------------------------
+local function showWelcome()
+	local wc = new("Frame", {
+		Parent = Gui, Name = "Welcome", Position = UDim2.new(0, -460, 0, 58), Size = UDim2.new(0, 0, 0, 54),
+		AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0,
+	})
+	mkCorner(wc, 10)
+	paint(wc, { BackgroundColor3 = "bg" })
+	mkSpinStroke(wc, 1.6)
+	new("UIPadding", { Parent = wc, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 18) })
+	new("UIListLayout", {
+		Parent = wc, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10),
+		VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	new("UIScale", { Parent = wc, Scale = math.clamp(calcScale(), 0.8, 1) })
+
+	local av = new("ImageLabel", { Parent = wc, LayoutOrder = 1, Size = UDim2.fromOffset(38, 38), BorderSizePixel = 0 })
+	paint(av, { BackgroundColor3 = "item" })
+	mkRound(av)
+	mkStroke(av, "a", 1.5)
+
+	local name = esc(lp.DisplayName ~= "" and lp.DisplayName or lp.Name)
+	local hex = string.format("#%02x%02x%02x", math.floor(T.a.R * 255 + 0.5), math.floor(T.a.G * 255 + 0.5), math.floor(T.a.B * 255 + 0.5))
+	local wt = new("TextLabel", {
+		Parent = wc, LayoutOrder = 2, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+		RichText = true, Font = Enum.Font.GothamBold, TextSize = 17,
+		Text = '<font color="' .. hex .. '">Welcome</font> ' .. name,
+	})
+	paint(wt, { TextColor3 = "text" })
+
+	task.spawn(function()
+		local ok, img = pcall(function()
+			return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+		end)
+		if ok and av.Parent then av.Image = img end
+	end)
+	task.spawn(function()
+		tween(wc, 0.7, { Position = UDim2.new(0, 14, 0, 58) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		task.wait(4)
+		tween(wc, 0.55, { Position = UDim2.new(0, -460, 0, 58) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		task.wait(0.6)
+		wc:Destroy()
+	end)
+end
+
+-- LOOP PRINCIPAL --------------------------------------------------------------------------------------------------------
+local fpsAcc, fpsCount, readAcc, rainAcc, fxT = 0, 0, 0, 0, 0
 track(RunService.Heartbeat:Connect(function(dt)
-	chainOff = (chainOff + dt * effectSpeed * 0.65) % 16
-	for i, t in ipairs(teeth) do t.Position = UDim2.fromOffset((i - 1) * 16 + chainOff - 16, 1) end
-	local rot = (os.clock() * effectSpeed) % 360
-	for _, g in ipairs(spinners) do g.Rotation = rot end
-	if curTheme and curTheme.rainbow then
-		acc += dt
-		if acc > 0.04 then
-			acc = 0
-			local h = (os.clock() * 0.2) % 1
-			T.a = Color3.fromHSV(h, 0.8, 1)
-			T.b = Color3.fromHSV((h + 0.25) % 1, 0.8, 1)
-			T.line = T.item:Lerp(T.a, 0.35)
-			refreshAll()
+	-- giro dos gradientes de borda (some com Hide Effect)
+	if not effectsHidden then
+		local rot = (os.clock() * effectSpeed) % 360
+		for _, g in ipairs(spinners) do
+			if g.Parent then g.Rotation = rot end
+		end
+		if open and fxStep then
+			fxT += dt
+			local ok = pcall(fxStep, dt, fxT)
+			if not ok then fxStep = nil end
+		end
+		if curTheme and curTheme.rainbow then
+			rainAcc += dt
+			if rainAcc > 0.06 then
+				rainAcc = 0
+				local h = (os.clock() * 0.2) % 1
+				T.a = Color3.fromHSV(h, 0.8, 1)
+				T.b = Color3.fromHSV((h + 0.25) % 1, 0.8, 1)
+				T.line = T.item:Lerp(T.a, 0.35)
+				refreshAll()
+			end
 		end
 	end
-	local h = hum()
-	if h then
-		live.Text = string.format("%.1f", h.WalkSpeed)
-		barFill.Size = UDim2.fromScale(math.clamp(h.WalkSpeed / BAR_MAX, 0, 1), 1)
+
+	-- FPS da watermark
+	fpsAcc += dt
+	fpsCount += 1
+	if fpsAcc >= 0.5 then
+		WmFps.Text = "FPS " .. math.floor(fpsCount / fpsAcc + 0.5)
+		fpsAcc, fpsCount = 0, 0
+	end
+
+	clampToScreen(Watermark)
+
+	-- leitura ao vivo do Speed Changer
+	readAcc += dt
+	if readAcc >= 0.1 and open then
+		readAcc = 0
+		local h, r = hum(), hrp()
+		if h then
+			liveL.Text = string.format("%.1f", h.WalkSpeed)
+			barFill.Size = UDim2.fromScale(math.clamp(h.WalkSpeed / math.max(100, wantedSpeed or 0, h.WalkSpeed), 0, 1), 1)
+		end
+		if r then
+			local v = r.AssemblyLinearVelocity
+			realL.Text = string.format("%.1f", Vector3.new(v.X, 0, v.Z).Magnitude)
+		end
+		if wantedSpeed then targetL.Text = "Alvo: " .. math.floor(wantedSpeed + 0.5) end
 	end
 end))
 
--- Anti-remocao ------------------------------------------------------------------------------------------------------------------------------------------------
-gui.Parent = guiParent()
+-- INICIAR ------------------------------------------------------------------------------------------------------------------
+selectTab("Farm")
+applyTheme(THEMES[1]) -- reconstroi a camada de efeitos
+Gui.Parent = guiParent()
+showWelcome()
+task.delay(5.5, function()
+	notify("DarknessHub", isMobile and "Toque na watermark para abrir o hub" or "Clique na watermark ou RightShift", "info", 3.5)
+end)
+
+-- Anti-remocao -----------------------------------------------------------------------------------------------------------------
 task.spawn(function()
 	while alive do
-		if gui.Parent ~= guiParent() then pcall(function() gui.Parent = guiParent() end) end
-		gui.Enabled = true
-		watermark.Visible = true
+		local p = guiParent()
+		if Gui.Parent ~= p then pcall(function() Gui.Parent = p end) end
+		Gui.Enabled = true
+		Watermark.Visible = true
 		task.wait(0.5)
 	end
 end)
@@ -768,7 +1678,8 @@ end)
 env.__DarknessHub = function()
 	alive = false
 	robotOn, cellOn, digOn = false, false, false
-	for prompt, duration in pairs(promptOriginals or {}) do if prompt and prompt.Parent then pcall(function() prompt.HoldDuration = duration end) end end
+	stopDigLoop()
+	pcall(setNoCd, false)
 	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-	pcall(function() gui:Destroy() end)
+	pcall(function() Gui:Destroy() end)
 end
