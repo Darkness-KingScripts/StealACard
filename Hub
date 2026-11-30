@@ -72,10 +72,15 @@ local THEMES = {
 	{ n = "Ocean",    fx = "ocean",   fxName = "Ondas do mar",        bg = rgb(4, 14, 28),  panel = rgb(8, 28, 52),   item = rgb(12, 42, 76),  a = rgb(30, 140, 255), b = rgb(0, 220, 200),   text = rgb(220, 240, 255), dim = rgb(110, 150, 190) },
 	{ n = "Gold",     fx = "gold",    fxName = "Brilhos dourados",    bg = rgb(14, 11, 4),  panel = rgb(28, 22, 8),   item = rgb(46, 36, 12),  a = rgb(255, 200, 40), b = rgb(255, 140, 0),   text = rgb(255, 246, 220), dim = rgb(182, 162, 112) },
 	{ n = "Matrix",   fx = "matrix",  fxName = "Chuva de codigo",     bg = rgb(2, 10, 4),   panel = rgb(4, 20, 8),    item = rgb(8, 33, 14),   a = rgb(0, 255, 90),   b = rgb(0, 150, 50),    text = rgb(200, 255, 215), dim = rgb(80, 150, 100) },
+	{ n = "Aurora",    fx = "aurora",  fxName = "Cortinas de aurora",  bg = rgb(3, 10, 18),  panel = rgb(6, 22, 32),   item = rgb(10, 34, 46),  a = rgb(70, 255, 170),  b = rgb(160, 95, 255),  text = rgb(226, 255, 244), dim = rgb(110, 160, 160) },
+	{ n = "Synthwave", fx = "synth",   fxName = "Grade retro + sol",   bg = rgb(14, 4, 30),  panel = rgb(28, 8, 52),   item = rgb(46, 14, 78),  a = rgb(255, 50, 200),  b = rgb(40, 220, 255),  text = rgb(255, 236, 255), dim = rgb(176, 132, 204) },
+	{ n = "Galaxy",    fx = "galaxy",  fxName = "Espiral de estrelas", bg = rgb(5, 4, 16),   panel = rgb(12, 9, 34),   item = rgb(21, 15, 56),  a = rgb(100, 170, 255), b = rgb(225, 110, 255), text = rgb(236, 236, 255), dim = rgb(132, 132, 188) },
+	{ n = "Storm",     fx = "storm",   fxName = "Chuva + raios",       bg = rgb(7, 10, 17),  panel = rgb(15, 21, 33),  item = rgb(25, 33, 50),  a = rgb(255, 226, 70),  b = rgb(90, 150, 255),  text = rgb(240, 244, 255), dim = rgb(125, 138, 166) },
+	{ n = "Firefly",   fx = "firefly", fxName = "Vagalumes",           bg = rgb(5, 11, 9),   panel = rgb(9, 23, 19),   item = rgb(15, 37, 30),  a = rgb(190, 255, 120), b = rgb(255, 214, 90),  text = rgb(240, 255, 232), dim = rgb(122, 162, 136) },
 }
 
 local T, curTheme, regs, spinners = {}, nil, {}, {}
-local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125 }
+local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125, Aurora = 30, Synthwave = 70, Galaxy = 36, Storm = 100, Firefly = 22 }
 local effectSpeed = 70
 local effectsHidden = false
 local buildFx -- definido junto da camada de efeitos
@@ -743,6 +748,211 @@ FXMAP.matrix = function()
 	end
 end
 
+-- Aurora: cortinas de luz ondulando, cor oscilando entre A e B, estrelas piscando
+FXMAP.aurora = function()
+	local n = 14
+	local cw = FXW / n
+	local cols = {}
+	for i = 1, n do
+		local o = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(cw + 16, 200), BackgroundColor3 = T.a })
+		new("UIGradient", { Parent = o, Rotation = 90, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.66),
+			NumberSequenceKeypoint.new(0.65, 0.86), NumberSequenceKeypoint.new(1, 1),
+		}) })
+		cols[i] = { o = o, ph = i * 0.55 + rnd(0, 1) }
+	end
+	local stars = {}
+	for i = 1, 24 do
+		local s = dot(math.random(1, 3), Color3.new(1, 1, 1), 0.3)
+		s.Position = UDim2.fromOffset(rnd(0, FXW), rnd(0, FXH * 0.75))
+		stars[i] = { o = s, ph = rnd(0, 6.28) }
+	end
+	return function(dt, t)
+		local sp = effectSpeed / 30
+		for i, c in ipairs(cols) do
+			local k = 0.5 + 0.5 * math.sin(t * 0.6 * sp + c.ph * 1.3)
+			c.o.Position = UDim2.fromOffset((i - 0.5) * cw + math.sin(t * 0.8 * sp + c.ph) * 16, 6 + math.sin(t * 0.5 * sp + c.ph * 0.7) * 16)
+			c.o.Size = UDim2.fromOffset(cw + 16, 150 + 100 * k)
+			c.o.BackgroundColor3 = T.a:Lerp(T.b, 0.5 + 0.5 * math.sin(t * 0.4 * sp + i * 0.45))
+		end
+		for _, s in ipairs(stars) do
+			s.o.BackgroundTransparency = 0.2 + 0.75 * (0.5 + 0.5 * math.sin(t * 2.2 + s.ph))
+		end
+	end
+end
+
+-- Synthwave: sol listrado no horizonte + grade em perspectiva correndo na direcao da tela
+FXMAP.synth = function()
+	local hz, cx = FXH * 0.5, FXW / 2
+	local dy = FXH - hz
+	local sun = dot(130, Color3.new(1, 1, 1), 0.08)
+	sun.AnchorPoint = Vector2.new(0.5, 0.5)
+	sun.Position = UDim2.fromOffset(cx, hz - 14)
+	new("UIGradient", { Parent = sun, Rotation = 90, Color = ColorSequence.new(rgb(255, 232, 120), T.a) })
+	local stripe = T.panel:Lerp(T.bg, 0.45)
+	for i, off in ipairs({ -36, -24, -13, -5 }) do
+		fxNew("Frame", { Position = UDim2.fromOffset(cx - 70, hz + off), Size = UDim2.fromOffset(140, i + 1), BackgroundColor3 = stripe })
+	end
+	local ground = fxNew("Frame", { Position = UDim2.fromOffset(0, hz), Size = UDim2.fromOffset(FXW, dy), BackgroundColor3 = Color3.new(1, 1, 1) })
+	new("UIGradient", { Parent = ground, Rotation = 90, Color = ColorSequence.new(T.panel:Lerp(T.bg, 0.5), T.bg) })
+	local hl = fxNew("Frame", { Position = UDim2.fromOffset(0, hz - 1), Size = UDim2.fromOffset(FXW, 2), BackgroundColor3 = Color3.new(1, 1, 1) })
+	new("UIGradient", { Parent = hl, Color = ColorSequence.new(T.a, T.b) })
+	for j = -8, 8 do
+		local bx = cx + j * 62
+		local dx = bx - cx
+		fxNew("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((cx + bx) / 2, (hz + FXH) / 2),
+			Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy), 1.5), Rotation = math.deg(math.atan2(dy, dx)),
+			BackgroundColor3 = T.a, BackgroundTransparency = 0.45,
+		})
+	end
+	local hlines = {}
+	for i = 1, 8 do hlines[i] = fxNew("Frame", { Size = UDim2.fromOffset(FXW, 2), BackgroundColor3 = T.b }) end
+	return function(dt, t)
+		local sp = effectSpeed / 90
+		for i, l in ipairs(hlines) do
+			local k = ((t * 0.35 * sp) + i / #hlines) % 1
+			l.Position = UDim2.fromOffset(0, hz + dy * k * k)
+			l.Size = UDim2.fromOffset(FXW, 1 + k * 1.5)
+			l.BackgroundTransparency = 0.9 - 0.6 * k
+		end
+		sun.BackgroundTransparency = 0.06 + 0.06 * math.sin(t * 1.5)
+	end
+end
+
+-- Galaxy: espiral de estrelas girando em volta de um nucleo pulsante + estrela cadente
+FXMAP.galaxy = function()
+	local cx, cy = FXW / 2, FXH / 2
+	local ps = {}
+	for i = 1, 56 do
+		local r = rnd(12, 150)
+		local o = dot((r < 50) and 3 or math.random(2, 3), (i % 2 == 0) and T.a or T.b, rnd(0.1, 0.5))
+		o.AnchorPoint = Vector2.new(0.5, 0.5)
+		ps[i] = { o = o, r = r, th = (i % 3) * 2.094 + r * 0.03 + rnd(-0.25, 0.25), ph = rnd(0, 6.28) }
+	end
+	local core = dot(40, T.b, 0.82)
+	core.AnchorPoint = Vector2.new(0.5, 0.5)
+	core.Position = UDim2.fromOffset(cx, cy)
+	local sh = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(70, 2), BackgroundColor3 = Color3.new(1, 1, 1), Visible = false })
+	new("UIGradient", { Parent = sh, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) }) })
+	local st = { life = 0, wait = rnd(1, 3), x = 0, y = 0, vx = 0, vy = 0 }
+	return function(dt, t)
+		local w = 0.28 * effectSpeed / 36
+		for _, p in ipairs(ps) do
+			p.th += dt * w * (60 / (p.r + 30))
+			p.o.Position = UDim2.fromOffset(cx + math.cos(p.th) * p.r * 1.35, cy + math.sin(p.th) * p.r * 0.7)
+			p.o.BackgroundTransparency = 0.12 + 0.6 * (0.5 + 0.5 * math.sin(t * 2 + p.ph))
+		end
+		core.BackgroundTransparency = 0.78 + 0.08 * math.sin(t * 1.6)
+		if st.life > 0 then
+			st.life -= dt
+			st.x += st.vx * dt
+			st.y += st.vy * dt
+			sh.Position = UDim2.fromOffset(st.x, st.y)
+			sh.BackgroundTransparency = math.clamp(1 - st.life * 1.8, 0, 1)
+			if st.life <= 0 then sh.Visible = false end
+		else
+			st.wait -= dt
+			if st.wait <= 0 then
+				st.life, st.wait = 0.8, rnd(2, 5)
+				st.x, st.y = rnd(0, FXW * 0.7), rnd(0, FXH * 0.35)
+				st.vx, st.vy = rnd(260, 340), rnd(130, 190)
+				sh.Rotation = math.deg(math.atan2(st.vy, st.vx))
+				sh.Visible = true
+			end
+		end
+	end
+end
+
+-- Storm: chuva inclinada + raio em zigue-zague com clarao a cada poucos segundos
+FXMAP.storm = function()
+	local drops = {}
+	for i = 1, 46 do
+		local o = fxNew("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, rnd(10, 20)), Rotation = -14,
+			BackgroundColor3 = T.b, BackgroundTransparency = rnd(0.55, 0.85),
+		})
+		drops[i] = { o = o, x = rnd(-20, FXW + 20), y = rnd(0, FXH), sp = rnd(380, 620) }
+	end
+	local flash = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.a, BackgroundTransparency = 1 })
+	local bolt = {}
+	for i = 1, 7 do
+		bolt[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 40), BackgroundColor3 = rgb(255, 255, 215), BackgroundTransparency = 1 })
+	end
+	local function layBolt()
+		local x, y = rnd(60, FXW - 60), -10
+		for _, s in ipairs(bolt) do
+			local dx, dy = rnd(-26, 26), rnd(38, 52)
+			s.Size = UDim2.fromOffset(3, math.sqrt(dx * dx + dy * dy))
+			s.Position = UDim2.fromOffset(x + dx / 2, y + dy / 2)
+			s.Rotation = -math.deg(math.atan2(dx, dy))
+			x += dx
+			y += dy
+		end
+	end
+	local nextStrike, strike = rnd(1.5, 3), 0
+	return function(dt, t)
+		local m = effectSpeed / 100
+		for _, d in ipairs(drops) do
+			d.y += d.sp * m * dt
+			d.x += d.sp * m * 0.25 * dt
+			if d.y > FXH + 20 then d.y, d.x = -20, rnd(-40, FXW) end
+			d.o.Position = UDim2.fromOffset(d.x, d.y)
+		end
+		if strike > 0 then
+			strike -= dt
+			local k = math.max(strike, 0) / 0.45
+			local lit = strike > 0 and (k > 0.55 or math.floor(strike * 30) % 2 == 0)
+			flash.BackgroundTransparency = lit and (0.9 - 0.25 * k) or 1
+			for _, s in ipairs(bolt) do s.BackgroundTransparency = lit and 0.05 or 1 end
+		else
+			nextStrike -= dt
+			if nextStrike <= 0 then
+				strike, nextStrike = 0.45, rnd(2.2, 5)
+				layBolt()
+			end
+		end
+	end
+end
+
+-- Firefly: vagalumes com halo pulsante em trajetorias suaves + capim balancando
+FXMAP.firefly = function()
+	local blades = {}
+	for i = 1, 34 do
+		local b = fxNew("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset((i - 0.5) * FXW / 34 + rnd(-4, 4), FXH + 2),
+			Size = UDim2.fromOffset(2, rnd(14, 38)), BackgroundColor3 = T.b, BackgroundTransparency = rnd(0.55, 0.8),
+		})
+		blades[i] = { o = b, ph = rnd(0, 6.28) }
+	end
+	local fl = {}
+	for i = 1, 22 do
+		local col = (i % 2 == 0) and T.a or T.b
+		local s = math.random(3, 5)
+		local halo = dot(s * 5, col, 0.88)
+		halo.AnchorPoint = Vector2.new(0.5, 0.5)
+		local core = dot(s, col, 0.1)
+		core.AnchorPoint = Vector2.new(0.5, 0.5)
+		fl[i] = { c = core, h = halo, s = s, bx = rnd(20, FXW - 20), by = rnd(30, FXH - 30), ph = rnd(0, 6.28), sp = rnd(0.35, 0.9), r = rnd(14, 36) }
+	end
+	return function(dt, t)
+		local m = effectSpeed / 22
+		for _, b in ipairs(blades) do b.o.Rotation = math.sin(t * 1.2 * m + b.ph) * 7 end
+		for _, f in ipairs(fl) do
+			local a = t * f.sp * m + f.ph
+			local x = f.bx + math.sin(a) * f.r + math.sin(a * 0.43) * f.r * 0.6
+			local y = f.by + math.cos(a * 0.8) * f.r * 0.7
+			f.c.Position = UDim2.fromOffset(x, y)
+			f.h.Position = UDim2.fromOffset(x, y)
+			local k = 0.5 + 0.5 * math.sin(t * (1.1 + f.sp) + f.ph * 2)
+			local hs = f.s * (3 + 5 * k)
+			f.h.Size = UDim2.fromOffset(hs, hs)
+			f.h.BackgroundTransparency = 0.93 - 0.35 * k
+			f.c.BackgroundTransparency = 0.45 - 0.4 * k
+		end
+	end
+end
+
 buildFx = function(th)
 	fxClear()
 	local maker = FXMAP[th.fx]
@@ -928,13 +1138,11 @@ local function waitPath(root, names, timeout)
 end
 
 -- Toque simulado ------------------------------------------------------------------------------------------------------
--- escolhe um ponto da tela fora do hub (janela, watermark, packs) para o toque nao cair na UI
-local packsGui -- definido na aba Farm
+-- escolhe um ponto da tela fora do hub (janela, watermark) para o toque nao cair na UI
 local function tapPoint()
 	local v = cam().ViewportSize
 	local blockers = { Watermark }
 	if Window.Visible then blockers[#blockers + 1] = Window end
-	if packsGui and packsGui.Visible then blockers[#blockers + 1] = packsGui end
 	for _, c in ipairs({ { 0.5, 0.94 }, { 0.82, 0.9 }, { 0.2, 0.94 }, { 0.93, 0.5 }, { 0.5, 0.985 } }) do
 		local x, y = v.X * c[1], v.Y * c[2]
 		local clear = true
@@ -1159,232 +1367,243 @@ digToggle = addToggle(farm, "Auto Dig", function(on)
 	task.spawn(runDesertSequence)
 end)
 
--- PACKS: janela flutuante independente, com preview 3D de cada filho de Workspace.Interactive.VendaCartas.Packs
-addSection(farm, "Packs")
-packsGui = new("Frame", {
-	Parent = Gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 310),
-	BackgroundColor3 = Color3.new(1, 1, 1), Visible = false, ZIndex = 20,
-})
-mkCorner(packsGui, 12)
-mkGrad(packsGui, "panel", "bg", 90)
-mkSpinStroke(packsGui, 2)
-local packsHead = new("Frame", { Parent = packsGui, Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Active = true, ZIndex = 21 })
-local packsTitle = new("TextLabel", {
-	Parent = packsHead, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -80, 1, 0), BackgroundTransparency = 1,
-	Font = Enum.Font.GothamBlack, Text = "PACKS", TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22,
-})
-paint(packsTitle, { TextColor3 = "text" })
-local packsMin = new("TextButton", {
-	Parent = packsHead, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(28, 26),
-	Text = "−", Font = Enum.Font.GothamBold, TextSize = 18, ZIndex = 22, AutoButtonColor = false,
-})
-mkCorner(packsMin, 6)
-paint(packsMin, { BackgroundColor3 = "item", TextColor3 = "text" })
-local packsBody = new("ScrollingFrame", {
-	Parent = packsGui, Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 1, -50), BackgroundTransparency = 1, BorderSizePixel = 0,
-	ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 21,
-})
-paint(packsBody, { ScrollBarImageColor3 = "a" })
-new("UIListLayout", { Parent = packsBody, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
-local packsMini = new("TextButton", {
-	Parent = Gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(150, 34),
-	Text = "PACKS  ▢", Font = Enum.Font.GothamBlack, TextSize = 14, Visible = false, ZIndex = 25, AutoButtonColor = false,
-})
-mkCorner(packsMini, 8)
-paint(packsMini, { BackgroundColor3 = "panel", TextColor3 = "text" })
-mkSpinStroke(packsMini, 1.5)
+-- ABA SPEED (moderna) ---------------------------------------------------------------------------------------------
+-- Boost com liga/desliga real (volta ao WalkSpeed original ao desligar), medidor segmentado ao vivo, presets,
+-- slider, campo numerico, passos -10/-1/+1/+10 e RESET. Mantem o valor mesmo se o jogo sobrescrever o WalkSpeed.
+local spd = createTab("Speed", "⚡")
+local speedTick -- chamado pelo loop principal (10x/s com o hub aberto)
+do
+	local MAXV, SEG = CFG.SpeedMax, 24
+	local baseSpeed = (hum() and hum().WalkSpeed) or 16
+	local wantedSpeed = baseSpeed
+	local boostOn, humConn = false, nil
+	local bset, slider, box -- preenchidos abaixo
 
-local function clearPackCards()
-	for _, c in ipairs(packsBody:GetChildren()) do
-		if not c:IsA("UIListLayout") then c:Destroy() end
+	local function onColor(c)
+		return (c.R * 0.299 + c.G * 0.587 + c.B * 0.114) > 0.6 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
 	end
-end
-local function buildPackCards()
-	clearPackCards()
-	local folder = waitPath(Workspace, { "Interactive", "VendaCartas", "Packs" }, 0.5)
-	if not folder then
-		new("TextLabel", {
-			Parent = packsBody, Size = UDim2.new(1, -4, 0, 44), BackgroundTransparency = 1, Text = "Packs folder not found",
-			Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.dim, ZIndex = 22,
+
+	addSection(spd, "Speed Boost")
+
+	-- card principal ------------------------------------------------------------------------------------------
+	local card = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 124), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	mkCorner(card, 12)
+	mkGrad(card, "item", "panel", 90)
+	mkSpinStroke(card, 2)
+
+	local function cap(text, x, align)
+		local l = new("TextLabel", {
+			Parent = card, Position = UDim2.new(x, align == Enum.TextXAlignment.Left and 14 or 0, 0, 8), Size = UDim2.new(0.5, -14, 0, 14),
+			BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = text, TextSize = 11, TextXAlignment = align,
 		})
-		return
+		paint(l, { TextColor3 = "dim" })
 	end
-	for _, pack in ipairs(folder:GetChildren()) do
-		local cardPack = new("Frame", { Parent = packsBody, Size = UDim2.new(1, -4, 0, 112), BackgroundColor3 = T.item, ZIndex = 22 })
-		mkCorner(cardPack, 9)
-		new("TextLabel", {
-			Parent = cardPack, Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -112, 0, 22), BackgroundTransparency = 1, Text = pack.Name,
-			Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = T.text, ZIndex = 23,
-		})
-		local viewport = new("ViewportFrame", { Parent = cardPack, Position = UDim2.fromOffset(10, 32), Size = UDim2.fromOffset(72, 72), BackgroundColor3 = T.bg, BorderSizePixel = 0, ZIndex = 23 })
-		mkCorner(viewport, 7)
-		pcall(function()
-			local world = Instance.new("WorldModel")
-			world.Parent = viewport
-			local clone = pack:Clone()
-			clone.Parent = world
-			local vcam = Instance.new("Camera")
-			vcam.Parent = viewport
-			viewport.CurrentCamera = vcam
-			local cf, size
-			if clone:IsA("Model") then cf, size = clone:GetBoundingBox()
-			elseif clone:IsA("BasePart") then cf, size = clone.CFrame, clone.Size end
-			if cf and size then
-				vcam.CFrame = CFrame.new(cf.Position + Vector3.new(size.Magnitude * 1.4, size.Magnitude * 0.8, size.Magnitude * 1.4), cf.Position)
-			end
-		end)
-		local tp = new("TextButton", {
-			Parent = cardPack, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(88, 30),
-			BackgroundColor3 = T.a, Text = "TP", Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = T.bg, ZIndex = 23,
-		})
-		mkCorner(tp, 7)
-		tp.Activated:Connect(function()
-			local r, pivot = hrp(), pivotOf(pack)
-			if r and pivot then r.CFrame = pivot + Vector3.new(0, 3, 0) end
-		end)
-	end
-end
-local function setPacksVisible(v)
-	packsGui.Visible = v
-	if v then
-		packsMini.Visible = false
-		buildPackCards()
-	else
-		packsMini.Visible = false
-	end
-end
-track(packsMin.Activated:Connect(function() packsGui.Visible = false packsMini.Visible = true end))
-makeDraggable(packsMini, packsMini, function() packsMini.Visible = false packsGui.Visible = true buildPackCards() end, true)
-makeDraggable(packsHead, packsGui, nil, "center")
-addToggle(farm, "Show Packs", setPacksVisible)
+	cap("WALKSPEED", 0, Enum.TextXAlignment.Left)
+	cap("REAL  (studs/s)", 0.5, Enum.TextXAlignment.Right)
 
--- ABA SPEED CHANGER -----------------------------------------------------------------------------------------------
-local spd = createTab("Speed Changer", "⚡")
-local baseSpeed = (hum() and hum().WalkSpeed) or 16
-local wantedSpeed, humConn = nil, nil
-
-addSection(spd, "Velocidade")
-
--- painel ao vivo: WalkSpeed definido x velocidade real medida
-local card = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 122), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-mkCorner(card, 10)
-mkGrad(card, "item", "panel", 90)
-mkSpinStroke(card, 2)
-local function capLabel(text, x, align)
-	local l = new("TextLabel", {
-		Parent = card, Position = UDim2.new(x, align == Enum.TextXAlignment.Left and 14 or 0, 0, 8), Size = UDim2.new(0.5, -14, 0, 14),
-		BackgroundTransparency = 1, Font = Enum.Font.GothamBold, Text = text, TextSize = 11, TextXAlignment = align,
+	local liveL = new("TextLabel", {
+		Parent = card, Position = UDim2.fromOffset(14, 24), Size = UDim2.new(0.5, -14, 0, 52), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack, Text = "--", TextSize = 44, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
 	})
-	paint(l, { TextColor3 = "dim" })
-	return l
-end
-capLabel("WALKSPEED", 0, Enum.TextXAlignment.Left)
-capLabel("REAL (studs/s)", 0.5, Enum.TextXAlignment.Right)
-local liveL = new("TextLabel", {
-	Parent = card, Position = UDim2.fromOffset(14, 22), Size = UDim2.new(0.5, -14, 0, 48), BackgroundTransparency = 1,
-	Font = Enum.Font.GothamBlack, Text = "--", TextSize = 38, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
-})
-mkGrad(liveL, "text", "a", 0)
-local realL = new("TextLabel", {
-	Parent = card, Position = UDim2.new(0.5, 0, 0, 22), Size = UDim2.new(0.5, -14, 0, 48), BackgroundTransparency = 1,
-	Font = Enum.Font.GothamBlack, Text = "--", TextSize = 38, TextXAlignment = Enum.TextXAlignment.Right,
-})
-paint(realL, { TextColor3 = "text" })
-local cardDiv = new("Frame", { Parent = card, Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.new(0, 1, 0, 52), BorderSizePixel = 0 })
-paint(cardDiv, { BackgroundColor3 = "off" })
-local barBg = new("Frame", { Parent = card, Position = UDim2.fromOffset(14, 82), Size = UDim2.new(1, -28, 0, 8), BorderSizePixel = 0 })
-mkCorner(barBg, 4)
-paint(barBg, { BackgroundColor3 = "off" })
-local barFill = new("Frame", { Parent = barBg, Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-mkCorner(barFill, 4)
-mkGrad(barFill, "a", "b", 0)
-local targetL = new("TextLabel", {
-	Parent = card, Position = UDim2.fromOffset(14, 96), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
-	Font = Enum.Font.GothamMedium, Text = "Alvo: --", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-})
-paint(targetL, { TextColor3 = "dim" })
-local baseL = new("TextLabel", {
-	Parent = card, Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
-	Font = Enum.Font.GothamMedium, Text = "Base: " .. math.floor(baseSpeed + 0.5), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right,
-})
-paint(baseL, { TextColor3 = "dim" })
-
-local slider -- criado depois; applySpeed atualiza o visual dele
-local box
-local function applySpeed(v, fromSlider)
-	v = math.clamp(tonumber(v) or 0, 0, CFG.SpeedMax)
-	wantedSpeed = v
-	local h = hum()
-	if h then h.WalkSpeed = v end
-	if box then box.Text = tostring(math.floor(v + 0.5)) end
-	if slider and not fromSlider then slider.set(v) end
-end
-
-slider = addSlider(spd, "Velocidade", 0, CFG.SpeedMax, math.clamp(baseSpeed, 0, CFG.SpeedMax), function(v) applySpeed(v, true) end)
-
--- campo de texto + SET
-local inRow = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
-box = new("TextBox", {
-	Parent = inRow, Size = UDim2.new(1, -78, 1, 0), ClearTextOnFocus = false, Font = Enum.Font.GothamBold,
-	PlaceholderText = "Digite a velocidade...", Text = "", TextSize = 14,
-})
-mkCorner(box, 8)
-paint(box, { BackgroundColor3 = "item", TextColor3 = "text", PlaceholderColor3 = "dim" })
-mkStroke(box, "line", 1.5)
-local setBtn = new("TextButton", {
-	Parent = inRow, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(70, 40),
-	BackgroundColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, Text = "SET", TextSize = 16, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = true,
-})
-mkCorner(setBtn, 8)
-mkGrad(setBtn, "a", "b", 45)
-track(box.FocusLost:Connect(function() if tonumber(box.Text) then applySpeed(box.Text) end end))
-track(setBtn.Activated:Connect(function() if tonumber(box.Text) then applySpeed(box.Text) end end))
-
--- atalhos: +3 +9 +10 RESET
-local quick = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
-new("UIListLayout", { Parent = quick, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-for _, add in ipairs({ 3, 9, 10 }) do
-	local b = new("TextButton", {
-		Parent = quick, Size = UDim2.new(0.25, -5, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), AutoButtonColor = true,
-		Font = Enum.Font.GothamBlack, Text = "+" .. add, TextSize = 16, TextColor3 = Color3.new(1, 1, 1),
+	mkGrad(liveL, "text", "a", 0)
+	local realL = new("TextLabel", {
+		Parent = card, Position = UDim2.new(0.5, 0, 0, 24), Size = UDim2.new(0.5, -14, 0, 52), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack, Text = "--", TextSize = 44, TextXAlignment = Enum.TextXAlignment.Right,
 	})
-	mkCorner(b, 8)
-	mkGrad(b, "a", "b", 45)
-	track(b.Activated:Connect(function()
+	paint(realL, { TextColor3 = "text" })
+	local div = new("Frame", { Parent = card, Position = UDim2.new(0.5, 0, 0, 30), Size = UDim2.new(0, 1, 0, 44), BorderSizePixel = 0 })
+	paint(div, { BackgroundColor3 = "off" })
+
+	-- pilula de estado
+	local pill = new("Frame", { Parent = card, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(46, 18), BorderSizePixel = 0 })
+	mkRound(pill)
+	local pillTxt = new("TextLabel", { Parent = pill, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 10, Text = "OFF" })
+	local function refreshPill()
+		pill.BackgroundColor3 = boostOn and T.a or T.off
+		pillTxt.Text = boostOn and "ON" or "OFF"
+		pillTxt.TextColor3 = boostOn and onColor(T.a) or T.dim
+	end
+	reg(refreshPill)
+
+	-- medidor segmentado
+	local meter = new("Frame", { Parent = card, Position = UDim2.fromOffset(14, 84), Size = UDim2.new(1, -28, 0, 10), BackgroundTransparency = 1 })
+	new("UIListLayout", { Parent = meter, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder })
+	local segs = {}
+	for i = 1, SEG do
+		local s = new("Frame", { Parent = meter, Size = UDim2.new(1 / SEG, -3, 1, 0), BorderSizePixel = 0 })
+		mkCorner(s, 3)
+		segs[i] = s
+	end
+
+	local targetL = new("TextLabel", {
+		Parent = card, Position = UDim2.fromOffset(14, 100), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamMedium, Text = "Alvo: --", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	paint(targetL, { TextColor3 = "dim" })
+	local baseL = new("TextLabel", {
+		Parent = card, Position = UDim2.new(0.5, 0, 0, 100), Size = UDim2.new(0.5, -14, 0, 18), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamMedium, Text = "Base: " .. math.floor(baseSpeed + 0.5), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	paint(baseL, { TextColor3 = "dim" })
+
+	-- logica ------------------------------------------------------------------------------------------------------
+	local chips = {}
+	local function refreshChips()
+		for _, c in ipairs(chips) do
+			local sel = boostOn and wantedSpeed == c.v
+			c.b.BackgroundColor3 = sel and T.a or T.item
+			c.b.TextColor3 = sel and onColor(T.a) or T.text
+		end
+	end
+
+	local function watchHum(h)
+		if humConn then humConn:Disconnect() humConn = nil end
+		if not (h and boostOn) then return end
+		humConn = track(h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+			if boostOn and h.WalkSpeed ~= wantedSpeed then h.WalkSpeed = wantedSpeed end
+		end))
+	end
+
+	local function setTarget(v, fromSlider)
+		v = tonumber(v)
+		if not v or v ~= v then return end
+		v = math.clamp(math.floor(v + 0.5), 0, MAXV)
+		wantedSpeed = v
+		targetL.Text = "Alvo: " .. v
+		if box then box.Text = tostring(v) end
+		if slider and not fromSlider then slider.set(v) end
+		if boostOn then
+			local h = hum()
+			if h then h.WalkSpeed = v end
+			refreshChips()
+		else
+			bset(true) -- escolher um valor liga o boost
+		end
+	end
+
+	bset = addToggle(spd, "Ativar Speed", function(on)
+		boostOn = on
 		local h = hum()
-		applySpeed((wantedSpeed or (h and h.WalkSpeed) or baseSpeed) + add)
-	end))
-end
-local resetBtn = new("TextButton", {
-	Parent = quick, Size = UDim2.new(0.25, -5, 1, 0), AutoButtonColor = true, Font = Enum.Font.GothamBlack, Text = "RESET", TextSize = 14,
-})
-mkCorner(resetBtn, 8)
-paint(resetBtn, { BackgroundColor3 = "item", TextColor3 = "a" })
-mkStroke(resetBtn, "a", 1.5)
-track(resetBtn.Activated:Connect(function()
-	applySpeed(baseSpeed)
-	wantedSpeed = nil
-	targetL.Text = "Alvo: --"
-	notify("Speed Changer", "Voltou para " .. math.floor(baseSpeed + 0.5), "off")
-end))
-
--- mantem o valor escolhido mesmo se o jogo tentar sobrescrever o WalkSpeed
-local function watchHum(h)
-	if humConn then humConn:Disconnect() humConn = nil end
-	if not h then return end
-	humConn = h:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-		if wantedSpeed and h.WalkSpeed ~= wantedSpeed then h.WalkSpeed = wantedSpeed end
+		if on then
+			if h then baseSpeed = h.WalkSpeed h.WalkSpeed = wantedSpeed end
+			baseL.Text = "Base: " .. math.floor(baseSpeed + 0.5)
+			targetL.Text = "Alvo: " .. wantedSpeed
+			watchHum(h)
+		else
+			watchHum(nil)
+			if h then h.WalkSpeed = baseSpeed end
+			targetL.Text = "Alvo: --"
+		end
+		refreshPill()
+		refreshChips()
 	end)
-end
-watchHum(hum())
-track(lp.CharacterAdded:Connect(function(c)
-	local h = c:WaitForChild("Humanoid", 10)
-	if h then
-		if wantedSpeed then h.WalkSpeed = wantedSpeed end
-		watchHum(h)
+
+	-- botoes ---------------------------------------------------------------------------------------------------
+	local function mkBtn(parent, text, size, noHover)
+		local b = new("TextButton", {
+			Parent = parent, Size = size, AutoButtonColor = false, Text = text, Font = Enum.Font.GothamBlack, TextSize = 14, BorderSizePixel = 0,
+		})
+		mkCorner(b, 10)
+		paint(b, { BackgroundColor3 = "item", TextColor3 = "text" })
+		mkStroke(b, "line", 1)
+		if not noHover then
+			b.MouseEnter:Connect(function() tween(b, 0.12, { BackgroundColor3 = T.hov }) end)
+			b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundColor3 = T.item }) end)
+		end
+		return b
 	end
-	if robotOn then returnCF = nil end
-end))
+	local function btnRow(height)
+		local r = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1 })
+		new("UIListLayout", { Parent = r, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+		return r
+	end
+
+	-- presets
+	local presetRow = btnRow(38)
+	for _, v in ipairs({ 30, 50, 80, 120, 200 }) do
+		if v <= MAXV then
+			local b = mkBtn(presetRow, tostring(v), UDim2.new(0.2, -5, 1, 0), true)
+			chips[#chips + 1] = { b = b, v = v }
+			track(b.Activated:Connect(function() setTarget(v) end))
+		end
+	end
+	reg(refreshChips)
+
+	slider = addSlider(spd, "Velocidade", 0, MAXV, math.clamp(baseSpeed, 0, MAXV), function(v) setTarget(v, true) end)
+
+	-- campo numerico + SET
+	local inRow = new("Frame", { Parent = spd, Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
+	box = new("TextBox", {
+		Parent = inRow, Size = UDim2.new(1, -78, 1, 0), ClearTextOnFocus = false, Font = Enum.Font.GothamBold,
+		PlaceholderText = "Digite a velocidade...", Text = "", TextSize = 14,
+	})
+	mkCorner(box, 10)
+	paint(box, { BackgroundColor3 = "item", TextColor3 = "text", PlaceholderColor3 = "dim" })
+	mkStroke(box, "line", 1.5)
+	local setBtn = new("TextButton", {
+		Parent = inRow, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(70, 40),
+		BackgroundColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, Text = "SET", TextSize = 16, AutoButtonColor = true, BorderSizePixel = 0,
+	})
+	mkCorner(setBtn, 10)
+	mkGrad(setBtn, "a", "b", 45)
+	reg(function() setBtn.TextColor3 = onColor(T.a) end)
+	track(box.FocusLost:Connect(function() setTarget(box.Text) end))
+	track(setBtn.Activated:Connect(function() setTarget(box.Text) end))
+
+	-- passos + reset
+	local stepRow = btnRow(38)
+	for _, add in ipairs({ -10, -1, 1, 10 }) do
+		local b = mkBtn(stepRow, (add > 0 and "+" or "") .. add, UDim2.new(0.2, -5, 1, 0))
+		track(b.Activated:Connect(function()
+			local h = hum()
+			setTarget((boostOn and wantedSpeed or (h and h.WalkSpeed) or baseSpeed) + add)
+		end))
+	end
+	local resetBtn = mkBtn(stepRow, "RESET", UDim2.new(0.2, -5, 1, 0))
+	paint(resetBtn, { BackgroundColor3 = "item", TextColor3 = "a" })
+	track(resetBtn.Activated:Connect(function()
+		wantedSpeed = baseSpeed
+		box.Text = ""
+		slider.set(math.clamp(baseSpeed, 0, MAXV))
+		if boostOn then bset(false) else refreshChips() end
+	end))
+
+	-- respawn: relê a velocidade base do personagem novo e reaplica o boost
+	watchHum(hum())
+	track(lp.CharacterAdded:Connect(function(c)
+		local h = c:WaitForChild("Humanoid", 10)
+		if h then
+			baseSpeed = h.WalkSpeed
+			baseL.Text = "Base: " .. math.floor(baseSpeed + 0.5)
+			if boostOn then h.WalkSpeed = wantedSpeed end
+			watchHum(h)
+		end
+		if robotOn then returnCF = nil end
+	end))
+
+	speedTick = function()
+		local h, r = hum(), hrp()
+		local ws = h and h.WalkSpeed or 0
+		liveL.Text = tostring(math.floor(ws + 0.5))
+		local real = 0
+		if r then
+			local v = r.AssemblyLinearVelocity
+			real = Vector3.new(v.X, 0, v.Z).Magnitude
+		end
+		realL.Text = string.format("%.1f", real)
+		local ratio = math.clamp(ws / math.max(100, wantedSpeed, ws), 0, 1)
+		local lit = math.floor(ratio * SEG + 0.5)
+		for i, s in ipairs(segs) do
+			if i <= lit then
+				s.BackgroundColor3 = T.a:Lerp(T.b, (i - 1) / (SEG - 1))
+				s.BackgroundTransparency = 0
+			else
+				s.BackgroundColor3 = T.off
+				s.BackgroundTransparency = 0.35
+			end
+		end
+	end
+end
 
 -- NO PROMPT COOLDOWN: 4 metodos em camadas; se um falhar, o seguinte cobre ----------------------------------------
 -- 1) HoldDuration = 0 (instantaneo)         2) reativa o prompt se o jogo o desligar logo apos o uso
@@ -1638,20 +1857,11 @@ track(RunService.Heartbeat:Connect(function(dt)
 
 	clampToScreen(Watermark)
 
-	-- leitura ao vivo do Speed Changer
+	-- leitura ao vivo do Speed
 	readAcc += dt
 	if readAcc >= 0.1 and open then
 		readAcc = 0
-		local h, r = hum(), hrp()
-		if h then
-			liveL.Text = string.format("%.1f", h.WalkSpeed)
-			barFill.Size = UDim2.fromScale(math.clamp(h.WalkSpeed / math.max(100, wantedSpeed or 0, h.WalkSpeed), 0, 1), 1)
-		end
-		if r then
-			local v = r.AssemblyLinearVelocity
-			realL.Text = string.format("%.1f", Vector3.new(v.X, 0, v.Z).Magnitude)
-		end
-		if wantedSpeed then targetL.Text = "Alvo: " .. math.floor(wantedSpeed + 0.5) end
+		if speedTick then pcall(speedTick) end
 	end
 end))
 
