@@ -21,8 +21,8 @@ local CFG = {
 	RobotOffset   = CFrame.new(0, 0, 4),
 	TapInterval   = 0.0005,                    -- intervalo entre toques simulados (Farm Robot)
 	CellInterval  = 0.5,
-	DigInterval   = 0.0005,                    -- Auto Dig: 0.5 ms entre cliques
-	DigMaxPerFrame = 40,                       -- teto de cliques por frame (o scheduler nao espera menos que 1 frame)
+	DigInterval   = 0.5,                       -- Auto Dig: um clique a cada 0.5 segundo
+	DigMaxPerFrame = 1,                        -- no maximo um clique por ciclo
 	DesertSpot    = CFrame.new(-31, 3, 1848),  -- ponto do prompt do deserto
 	DigFinalSpot  = CFrame.new(3071, -1798, 1942), -- destino final do Auto Dig (1 vez)
 	-- FILL: nomes das celulas no workspace -- explore workspace no Dex e troque pelos nomes reais
@@ -436,7 +436,7 @@ local SideFoot = new("TextLabel", {
 paint(SideFoot, { TextColor3 = "dim" })
 
 local Content = new("Frame", { Parent = Window, Position = UDim2.new(0, 148, 0, 0), Size = UDim2.new(1, -158, 1, 0), BackgroundTransparency = 1 })
-local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, Active = true })
+local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, Active = true })
 local HeaderTitle = new("TextLabel", {
 	Parent = Header, Size = UDim2.new(1, -40, 0, 36), BackgroundTransparency = 1, Text = "FARM", Font = Enum.Font.GothamBlack,
 	TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left,
@@ -481,27 +481,39 @@ local function rnd(a, b) return a + math.random() * (b - a) end
 local FXMAP = {}
 
 FXMAP.chain = function()
-	local teeth = {}
-	for i = 1, 40 do
-		teeth[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(9, 9), Rotation = 45, BackgroundColor3 = (i % 2 == 0) and T.a or T.b })
+	local links, sparks = {}, {}
+	local saw = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(78, 78),
+		Position = UDim2.fromOffset(FXW - 64, FXH - 64), BackgroundTransparency = 1 })
+	mkRound(saw, 40)
+	local ring = new("UIStroke", { Parent = saw, Thickness = 5, Color = T.a, Transparency = 0.08 })
+	local inner = fxNew("Frame", { Parent = saw, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(48, 48), BackgroundTransparency = 1 })
+	mkRound(inner, 30)
+	new("UIStroke", { Parent = inner, Thickness = 3, Color = T.b, Transparency = 0.12 })
+	for i = 1, 24 do
+		local link = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(13, 5),
+			BackgroundColor3 = (i % 2 == 0) and T.a or T.b, BorderSizePixel = 0 })
+		mkRound(link, 3)
+		links[i] = link
 	end
-	local sparks = {}
-	for i = 1, 8 do sparks[i] = { o = dot(3, T.a, 1), life = 0, x = 0, y = 0, vx = 0, vy = 0 } end
-	local off = 0
-	return function(dt)
-		off = (off + dt * effectSpeed * 0.65) % 16
-		for i, t in ipairs(teeth) do t.Position = UDim2.fromOffset((i - 1) * 16 + off - 16, FXH - 8) end
-		for _, s in ipairs(sparks) do
-			s.life -= dt
-			if s.life <= 0 then
-				s.life, s.x, s.y = rnd(0.4, 0.9), rnd(0, FXW), FXH - 10
-				s.vx, s.vy = rnd(-30, 30), -rnd(40, 120)
+	for i = 1, 10 do sparks[i] = { o = dot(3, T.a), life = 0, x = 0, y = 0, vx = 0, vy = 0 } end
+	return function(dt, t)
+		local offset = (t * effectSpeed * 0.22) % 26
+		for i, link in ipairs(links) do
+			local x = ((i - 1) * 26 + offset) % (FXW + 52) - 26
+			link.Position = UDim2.fromOffset(x, FXH * 0.72 + math.sin(x * 0.012) * 24)
+			link.Rotation = -10 + math.sin(x * 0.012) * 8
+		end
+		saw.Rotation = (saw.Rotation + dt * effectSpeed * 0.34) % 360
+		for _, sp in ipairs(sparks) do
+			sp.life -= dt
+			if sp.life <= 0 then
+				sp.life, sp.x, sp.y = rnd(0.22, 0.48), rnd(FXW * 0.2, FXW * 0.85), rnd(FXH * 0.55, FXH * 0.9)
+				sp.vx, sp.vy = rnd(-55, 55), rnd(-110, -35)
 			end
-			s.x += s.vx * dt
-			s.y += s.vy * dt
-			s.vy += 160 * dt
-			s.o.Position = UDim2.fromOffset(s.x, s.y)
-			s.o.BackgroundTransparency = 1 - math.clamp(s.life * 1.6, 0, 1)
+			sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 190 * dt
+			sp.o.Position = UDim2.fromOffset(sp.x, sp.y)
+			sp.o.BackgroundTransparency = 1 - math.clamp(sp.life * 3, 0, 1)
 		end
 	end
 end
@@ -579,18 +591,36 @@ FXMAP.toxic = function()
 end
 
 FXMAP.rainbow = function()
-	local bars = {}
-	local n = 28
-	local bw = FXW / n
-	for i = 1, n do
-		bars[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(bw - 2, 8), BackgroundTransparency = 0.25 })
-		bars[i].Position = UDim2.fromOffset((i - 1) * bw + 1, FXH)
+	local ribbons, stars = {}, {}
+	for i = 1, 5 do
+		local ribbon = fxNew("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(FXW * 0.9, 22 + i * 7),
+			Position = UDim2.fromOffset(FXW * 0.5, FXH * (0.24 + i * 0.105)),
+			BackgroundTransparency = 0.78, BorderSizePixel = 0,
+		})
+		mkRound(ribbon, 18)
+		local grad = new("UIGradient", { Parent = ribbon, Rotation = 0, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHSV((i * 0.13) % 1, 0.68, 1)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromHSV((i * 0.13 + 0.18) % 1, 0.5, 1)),
+			ColorSequenceKeypoint.new(1, Color3.fromHSV((i * 0.13 + 0.36) % 1, 0.7, 1)),
+		}) })
+		ribbons[i] = { o = ribbon, g = grad, phase = i * 1.17 }
+	end
+	for i = 1, 22 do
+		local size = rnd(1, 3)
+		stars[i] = { o = dot(size, Color3.new(1, 1, 1), rnd(0.15, 0.5)), x = rnd(0, FXW), y = rnd(0, FXH), ph = rnd(0, 6.28) }
 	end
 	return function(dt, t)
-		for i, b in ipairs(bars) do
-			local h = 8 + 22 * (0.5 + 0.5 * math.sin(t * 3.2 + i * 0.5))
-			b.Size = UDim2.fromOffset(bw - 2, h)
-			b.BackgroundColor3 = Color3.fromHSV(((t * 0.18) + i / n) % 1, 0.85, 1)
+		for i, r in ipairs(ribbons) do
+			local wave = math.sin(t * 0.55 + r.phase)
+			r.o.Position = UDim2.fromOffset(FXW * 0.5 + wave * 28, FXH * (0.24 + i * 0.105) + math.cos(t * 0.42 + r.phase) * 10)
+			r.o.Rotation = math.sin(t * 0.32 + r.phase) * 5
+			r.o.BackgroundTransparency = 0.84 + 0.07 * math.sin(t * 0.8 + r.phase)
+			r.g.Offset = Vector2.new(math.sin(t * 0.16 + r.phase) * 0.35, 0)
+		end
+		for _, star in ipairs(stars) do
+			star.o.Position = UDim2.fromOffset(star.x + math.sin(t * 0.25 + star.ph) * 5, star.y)
+			star.o.BackgroundTransparency = 0.35 + 0.55 * (0.5 + 0.5 * math.sin(t * 1.1 + star.ph))
 		end
 	end
 end
@@ -866,50 +896,64 @@ end
 
 -- Storm: chuva inclinada + raio em zigue-zague com clarao a cada poucos segundos
 FXMAP.storm = function()
-	local drops = {}
-	for i = 1, 46 do
-		local o = fxNew("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, rnd(10, 20)), Rotation = -14,
-			BackgroundColor3 = T.b, BackgroundTransparency = rnd(0.55, 0.85),
-		})
-		drops[i] = { o = o, x = rnd(-20, FXW + 20), y = rnd(0, FXH), sp = rnd(380, 620) }
-	end
-	local flash = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.a, BackgroundTransparency = 1 })
-	local bolt = {}
+	local clouds, drops, bolts = {}, {}, {}
 	for i = 1, 7 do
-		bolt[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 40), BackgroundColor3 = rgb(255, 255, 215), BackgroundTransparency = 1 })
+		local cloud = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(rnd(90, 155), rnd(28, 48)), Position = UDim2.fromOffset((i - 0.5) * FXW / 7, rnd(18, 62)),
+			BackgroundColor3 = rgb(27, 35, 52), BackgroundTransparency = 0.12 + rnd(0, 0.12), BorderSizePixel = 0 })
+			mkRound(cloud, 24)
+			clouds[i] = { o = cloud, x = cloud.Position.X.Offset, phase = rnd(0, 6.28) }
 	end
-	local function layBolt()
-		local x, y = rnd(60, FXW - 60), -10
-		for _, s in ipairs(bolt) do
-			local dx, dy = rnd(-26, 26), rnd(38, 52)
-			s.Size = UDim2.fromOffset(3, math.sqrt(dx * dx + dy * dy))
-			s.Position = UDim2.fromOffset(x + dx / 2, y + dy / 2)
-			s.Rotation = -math.deg(math.atan2(dx, dy))
-			x += dx
-			y += dy
+	for i = 1, 46 do
+		local o = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(1.5, rnd(12, 23)),
+			Rotation = -17, BackgroundColor3 = rgb(145, 177, 215), BackgroundTransparency = rnd(0.48, 0.72), BorderSizePixel = 0 })
+		drops[i] = { o = o, x = rnd(-20, FXW + 20), y = rnd(0, FXH), sp = rnd(340, 560) }
+	end
+	local flash = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(210, 225, 255), BackgroundTransparency = 1, BorderSizePixel = 0 })
+	local boltGlow, boltCore = {}, {}
+	for i = 1, 10 do
+		boltGlow[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(10, 30), BackgroundColor3 = rgb(100, 160, 255), BackgroundTransparency = 1, BorderSizePixel = 0 })
+		boltCore[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 30), BackgroundColor3 = rgb(245, 250, 255), BackgroundTransparency = 1, BorderSizePixel = 0 })
+	end
+	local function makeBolt()
+		local x, y = rnd(FXW * 0.25, FXW * 0.78), 42
+		for i = 1, #boltCore do
+			local dx, dy = rnd(-24, 24), rnd(20, 38)
+			local length = math.sqrt(dx * dx + dy * dy)
+			local rot = -math.deg(math.atan2(dx, dy))
+			for _, pair in ipairs({ boltGlow[i], boltCore[i] }) do
+				pair.Size = UDim2.fromOffset(pair == boltGlow[i] and 10 or 3, length)
+				pair.Position = UDim2.fromOffset(x + dx / 2, y + dy / 2)
+				pair.Rotation = rot
+			end
+			x += dx; y += dy
 		end
 	end
-	local nextStrike, strike = rnd(1.5, 3), 0
+	local nextStrike, strike = rnd(2.4, 5.2), 0
 	return function(dt, t)
-		local m = effectSpeed / 100
+		local speed = effectSpeed / 100
+		for _, c in ipairs(clouds) do
+			c.o.Position = UDim2.fromOffset(c.x + math.sin(t * 0.12 + c.phase) * 12, c.o.Position.Y.Offset)
+		end
 		for _, d in ipairs(drops) do
-			d.y += d.sp * m * dt
-			d.x += d.sp * m * 0.25 * dt
-			if d.y > FXH + 20 then d.y, d.x = -20, rnd(-40, FXW) end
+			d.y += d.sp * speed * dt; d.x += d.sp * 0.22 * speed * dt
+			if d.y > FXH + 25 then d.y, d.x = -25, rnd(-30, FXW + 30) end
 			d.o.Position = UDim2.fromOffset(d.x, d.y)
 		end
 		if strike > 0 then
 			strike -= dt
-			local k = math.max(strike, 0) / 0.45
-			local lit = strike > 0 and (k > 0.55 or math.floor(strike * 30) % 2 == 0)
-			flash.BackgroundTransparency = lit and (0.9 - 0.25 * k) or 1
-			for _, s in ipairs(bolt) do s.BackgroundTransparency = lit and 0.05 or 1 end
+			local phase = math.max(strike, 0) / 0.62
+			local lit = phase > 0.68 or (phase > 0.25 and math.floor(strike * 34) % 3 == 0)
+			flash.BackgroundTransparency = lit and (0.93 - 0.24 * phase) or 1
+			for i = 1, #boltCore do
+				boltGlow[i].BackgroundTransparency = lit and 0.62 or 1
+				boltCore[i].BackgroundTransparency = lit and 0.02 or 1
+			end
 		else
 			nextStrike -= dt
 			if nextStrike <= 0 then
-				strike, nextStrike = 0.45, rnd(2.2, 5)
-				layBolt()
+				strike, nextStrike = 0.62, rnd(2.4, 5.2)
+				makeBolt()
 			end
 		end
 	end
@@ -957,8 +1001,15 @@ buildFx = function(th)
 	fxClear()
 	local maker = FXMAP[th.fx]
 	if maker then
-		local ok, st = pcall(maker)
-		if ok then fxStep = st end
+		local ok, step = pcall(maker)
+		if ok and type(step) == "function" then
+			fxStep = step
+		else
+			warn("DarknessHub: falha ao montar efeito do tema " .. tostring(th.n))
+			fxStep = function() end
+		end
+	else
+		fxStep = function() end
 	end
 end
 
@@ -1276,7 +1327,7 @@ local function setCell(on)
 	if on then task.spawn(cellLoop) end
 end
 
--- Auto Dig: clique em loop a 0.5 ms; a viagem ate 3071,-1798,1942 acontece UMA vez ---------------------------------
+-- Auto Dig: um clique a cada 0.5 segundo; a viagem ate 3071,-1798,1942 acontece UMA vez --------------------------
 local digOn, digConn, desertBusy = false, nil, false
 local digToggle
 
@@ -1289,12 +1340,18 @@ local function startDigLoop(remote)
 	digConn = RunService.Heartbeat:Connect(function(dt)
 		if not digOn or not alive then return end
 		acc += dt
-		local n = math.floor(acc / CFG.DigInterval)
-		if n < 1 then return end
-		if n > CFG.DigMaxPerFrame then n = CFG.DigMaxPerFrame acc = 0 else acc -= n * CFG.DigInterval end
-		for _ = 1, n do
-			pcall(remote.FireServer, remote, "Iniciar")
-		end
+		if acc < CFG.DigInterval then return end
+		acc -= CFG.DigInterval
+		-- Auto Dig nao equipa nem desequipa ferramentas: apenas envia um clique de escavacao.
+		pcall(function()
+			if remote and remote.Parent then
+				if remote:IsA("RemoteEvent") then
+					remote:FireServer("Iniciar")
+				elseif remote:IsA("RemoteFunction") then
+					remote:InvokeServer("Iniciar")
+				end
+			end
+		end)
 	end)
 end
 
@@ -1364,8 +1421,44 @@ digToggle = addToggle(farm, "Auto Dig", function(on)
 		end
 		startDigLoop(remote)
 	end)
+
 	task.spawn(runDesertSequence)
 end)
+
+-- AUTO CARD: toggle reservado + painel Select dentro da propria aba Farm -------------------------------
+local autoCardEnabled = false
+addToggle(farm, "Auto Card", function(on)
+	autoCardEnabled = on
+	-- Funcionalidade ainda sem acao definida; o estado fica pronto para a proxima etapa.
+end)
+local selectCardRow = rowFrame(farm, 38, true)
+rowLabel(selectCardRow, "Select", UDim2.new(1, -42, 1, 0))
+local selectArrow = new("TextLabel", {
+	Parent = selectCardRow, Size = UDim2.fromOffset(28, 38), Position = UDim2.new(1, -34, 0, 0),
+	BackgroundTransparency = 1, Text = "+", Font = Enum.Font.GothamBlack, TextSize = 19,
+})
+paint(selectArrow, { TextColor3 = "a" })
+local selectCardPanel = rowFrame(farm, 76, false)
+selectCardPanel.Visible = false
+mkStroke(selectCardPanel, "line", 1)
+local selectCardTitle = new("TextLabel", {
+	Parent = selectCardPanel, Size = UDim2.new(1, -20, 0, 25), Position = UDim2.fromOffset(10, 7),
+	BackgroundTransparency = 1, Text = "AUTO CARD / SELECT", Font = Enum.Font.GothamBold,
+	TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+})
+paint(selectCardTitle, { TextColor3 = "a" })
+local selectCardHint = new("TextLabel", {
+	Parent = selectCardPanel, Size = UDim2.new(1, -20, 0, 34), Position = UDim2.fromOffset(10, 33),
+	BackgroundTransparency = 1, Text = "No options configured yet.", Font = Enum.Font.Gotham,
+	TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+})
+paint(selectCardHint, { TextColor3 = "dim" })
+local selectCardOpen = false
+track(selectCardRow.Activated:Connect(function()
+	selectCardOpen = not selectCardOpen
+	selectCardPanel.Visible = selectCardOpen
+	selectArrow.Text = selectCardOpen and "−" or "+"
+end))
 
 -- ABA SPEED (moderna) ---------------------------------------------------------------------------------------------
 -- Boost com liga/desliga real (volta ao WalkSpeed original ao desligar), medidor segmentado ao vivo, presets,
@@ -1703,6 +1796,33 @@ local ncNote = new("TextLabel", {
 })
 paint(ncNote, { TextColor3 = "dim" })
 
+-- ABA VISUAL --------------------------------------------------------------------------------------------------------
+local visual = createTab("Visual", "◈")
+addSection(visual, "Server-style notices")
+addNote(visual, "Rotating notices are shown locally on your screen. They do not send messages to other players.", 48, "dim")
+local noticeMessages = {
+	"More updates tomorrow!",
+	"We will not be held responsible if you get banned!",
+	"If you have any questions, join our Discord server!",
+	"Thanks for using DarknessHub!",
+	"Stay tuned for the next update!",
+}
+local noticesEnabled = false
+local noticeIndex = 0
+addToggle(visual, "Rotating Notices (1 min)", function(on)
+	noticesEnabled = on
+	if on then
+		task.spawn(function()
+			while noticesEnabled and alive do
+				task.wait(60)
+				if not noticesEnabled or not alive then break end
+				noticeIndex = noticeIndex % #noticeMessages + 1
+				notify("SERVER", noticeMessages[noticeIndex], "info", 5)
+			end
+		end)
+	end
+end)
+
 -- ABA INFO ---------------------------------------------------------------------------------------------------------
 local info = createTab("Info", "ℹ")
 addSection(info, "Creditos")
@@ -1720,7 +1840,15 @@ for _, th in ipairs(THEMES) do
 		Parent = grid, BackgroundColor3 = th.a, AutoButtonColor = true, Font = Enum.Font.GothamBlack, RichText = true,
 		Text = string.upper(th.n) .. '\n<font size="9">' .. th.fxName .. "</font>", TextSize = 14, TextColor3 = tcol,
 	})
-	mkCorner(b, 6)
+	mkCorner(b, 10)
+	local cardStroke = new("UIStroke", { Parent = b, Thickness = 1, Color = th.b, Transparency = 0.22, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	if not th.rainbow then
+		new("UIGradient", { Parent = b, Rotation = (string.len(th.n) * 17) % 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, th.panel),
+			ColorSequenceKeypoint.new(0.52, th.a),
+			ColorSequenceKeypoint.new(1, th.b),
+		}) })
+	end
 	if th.rainbow then
 		new("UIGradient", { Parent = b, Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, rgb(255, 50, 50)), ColorSequenceKeypoint.new(0.2, rgb(255, 170, 40)),
