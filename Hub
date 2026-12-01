@@ -1,5 +1,11 @@
 -- ===== PARTE 1 (cole primeiro) =====
--- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-8/All + Only Farm Priority + Players Using + Gargantua/Event Horizon/Pulsar)
+-- DarknessHub | Steal a Card | Revisao de atualizacao
+-- Recursos solicitados ja existentes neste arquivo foram preservados sem duplicacao:
+-- Gargantua + Event Horizon (buracos negros), Pulsar, Auto Pack Area 8, Only Farm Priority,
+-- Players Using, Hide Server e tag Blood Script Owner para wjebjebe.
+-- IMPORTANTE: Players Using precisa de um relay HTTPS proprio em CFG.PresenceUrl;
+-- sem esse endpoint configurado, a aba abre mas nao consegue compartilhar/listar outros usuarios.
+-- Mantenha as duas partes na mesma ordem ao colar/executar.
 -- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
 -- Abrir/fechar: clique na watermark ou RightShift (PC)
 
@@ -1255,8 +1261,7 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
--- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
-- ===== PARTE 2 =====
+-- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====-- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
