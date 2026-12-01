@@ -1,4 +1,4 @@
-----1 PARTE (cole isto primeiro)-----
+-----1 PARTE (cole isto primeiro)-----
 -- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
 -- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
 -- Abrir/fechar: clique na watermark ou RightShift (PC)
@@ -1189,13 +1189,7 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
------FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada-----
--
-
-
-
-
------2 PARTE (cole logo abaixo da 1 PARTE)-----
+-----FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada----------2 PARTE (cole logo abaixo da 1 PARTE)-----
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
