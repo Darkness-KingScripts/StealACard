@@ -1,3 +1,8 @@
+-- ===== PARTE 1 (cole primeiro) =====
+-- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
+-- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
+-- Abrir/fechar: clique na watermark ou RightShift (PC)
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -109,9 +114,10 @@ end
 local ROBLOX_LOCALE = getRobloxLocale()
 local HUB_ENGLISH = ROBLOX_LOCALE:sub(1, 2) == "en"
 local UI_EN = {
-	["Farm"] = "Farm", ["Speed"] = "Speed", ["Info"] = "Info",
+	["Farm"] = "Farm", ["Events"] = "Events", ["PvP"] = "PvP", ["Speed"] = "Speed", ["Info"] = "Info",
 	["Alvo: "] = "Target: ", ["Base: "] = "Base: ",
-	["Automacao"] = "Automation", ["Creditos"] = "Credits",
+	["Automacao"] = "Automation", ["Creditos"] = "Credits", ["World Event"] = "World Event",
+	["Coletar Celulas"] = "Collect Cells", ["Farm Robot"] = "Farm Robot",
 	["Coletar Celulas"] = "Collect Cells", ["Ativar Speed"] = "Enable Speed",
 	["Priorizar Rarity"] = "Prioritize Rarity", ["Diblar"] = "Dodge Players",
 	["AUTO PACK / MULTI AREA"] = "AUTO PACK / MULTI AREA",
@@ -1236,7 +1242,6 @@ FXMAP.aurora = function()
 	end
 end
 -- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
-
 -- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
@@ -1517,7 +1522,7 @@ end
 
 local function createTab(name, icon)
 	local btn = new("TextButton", {
-		Parent = TabList, Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+		Parent = TabList, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
 	})
 	mkCorner(btn, 8)
 	paint(btn, { BackgroundColor3 = "a" })
@@ -1694,23 +1699,17 @@ local function tapPoint()
 	return v.X * 0.5, v.Y * 0.985
 end
 
-local touchId = 0
 local function simulateTap()
 	local x, y = tapPoint()
 	y += GuiService:GetGuiInset().Y -- coordenadas do VirtualInputManager contam a barra superior
-	local useTouch = UIS.TouchEnabled and not UIS.KeyboardEnabled
-	local ok
-	if useTouch then
-		touchId = (touchId % 9) + 1
-		ok = pcall(function() VIM:SendTouchEvent(touchId, 0, x, y) end)
-		task.wait(0.03)
-		pcall(function() VIM:SendTouchEvent(touchId, 2, x, y) end)
-	else
-		ok = pcall(function() VIM:SendMouseButtonEvent(x, y, 0, true, game, 0) end)
-		task.wait(0.03)
-		pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 0) end)
-	end
-	return ok
+	-- Entrada estilo PC: clique esquerdo pressionado e solto pelo VirtualInputManager.
+	-- Usa o mesmo caminho em celular/tablet para nao depender de SendTouchEvent.
+	local ok = pcall(function() VIM:SendMouseButtonEvent(x, y, 0, true, game, 0) end)
+	if not ok then return false end
+	task.wait(0.06)
+	local released = pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 0) end)
+	if not released then pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 0) end) end
+	return released
 end
 
 -- Farm Robot ------------------------------------------------------------------------------------------------------------
@@ -1893,9 +1892,8 @@ end
 
 -- ABA FARM ------------------------------------------------------------------------------------------------------------
 local farm = createTab("Farm", "⛏")
-addSection(farm, "Automacao")
-local robotToggle = addToggle(farm, "Farm Robot", setRobot)
-cellToggle = addToggle(farm, "Coletar Celulas", setCell)
+addSection(farm, "Auto Pack")
+local robotToggle -- criado na aba Events / World Event
 digToggle = addToggle(farm, "Auto Dig", function(on)
 	digOn = on
 	if not on then stopDigLoop() return end
@@ -2161,11 +2159,11 @@ local function findDiblarDetour(destination)
 			end
 		end
 	end
-	-- Desvia de jogadores no caminho.
+	-- Desvia de jogadores quando estiverem a ate 12 studs da rota.
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= lp and other.Character then
 			local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
-			if otherRoot then consider(otherRoot.Position, 5) end
+			if otherRoot then consider(otherRoot.Position, 12) end
 		end
 	end
 	-- Desvia de armadilhas de urso quando estiverem a ate 7 studs da rota.
@@ -2556,6 +2554,16 @@ resetDiblar = function()
 end
 end
 
+
+-- ABA EVENTS -------------------------------------------------------------------------------------------------------
+local eventsTab = createTab("Events", "✦")
+addSection(eventsTab, "World Event")
+addNote(eventsTab, "World Event automation", 34, T.dim)
+robotToggle = addToggle(eventsTab, "Farm Robot", setRobot)
+cellToggle = addToggle(eventsTab, "Coletar Celulas", setCell)
+
+-- ABA PVP (reservada para futuras funcoes; intencionalmente vazia) ------------------------------------------------
+local pvpTab = createTab("PvP", "⚔")
 
 -- ABA SPEED (moderna) ---------------------------------------------------------------------------------------------
 local resetSpeed
