@@ -1189,8 +1189,8 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
------FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada------
-
+-----FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada-----
+-
 
 
 
@@ -1958,7 +1958,13 @@ autoFarmSpeedToggle = addToggle(farm, "Auto Farm Speed", setAutoFarmSpeed)
 -- AUTO PACK: Select (All + Area 1..7), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
 local autoPackStop
 do
-local autoPackOn, autoPackArea, autoPackBusy = false, "All", false
+local autoPackOn, autoPackBusy = false, false
+local autoPackAllAreas = true
+local autoPackAreasSelected = {}
+local autoPackAreaCursor = 1
+local prioritizeRarityOn = false
+local selectedRarities = { Evolutive = true, Supreme = true, Secret = true }
+local pendingRarityAnnouncements = {}
 local autoPackGeneration = 0
 autoPackStop = function()
 	autoPackOn = false
@@ -2165,6 +2171,74 @@ local function pickPack(list, origin, maxDistance)
 	end
 	return best
 end
+
+-- PRIORIDADE DE RARIDADE: o evento informa nome do pacote e numero da area.
+local function selectedAreaRanks()
+	local out = {}
+	for rank = 1, 7 do if autoPackAreasSelected[rank] then out[#out + 1] = rank end end
+	return out
+end
+local function isAnnouncementAreaSelected(areaId)
+	if autoPackAllAreas then return true end
+	local n = tonumber(areaId)
+	if not n then return false end
+	for rank = 1, 7 do
+		if autoPackAreasSelected[rank] and areaOrder[rank] == n then return true end
+	end
+	return false
+end
+local function rarityMatches(data)
+	if type(data) ~= "table" then return false end
+	local a = tostring(data.Rarity or ""):lower()
+	local b = tostring(data.RaridadeCarta or ""):lower()
+	local aliases = { Evolutive = { "evolutive", "evolutiva", "evolutivo" }, Supreme = { "supreme", "suprema" }, Secret = { "secret", "secreta", "secreto" } }
+	for rarity, enabled in pairs(selectedRarities) do
+		if enabled then
+			for _, alias in ipairs(aliases[rarity] or { rarity:lower() }) do
+				if a:find(alias, 1, true) or b:find(alias, 1, true) then return true end
+			end
+		end
+	end
+	return false
+end
+local function findAnnouncedPack(data)
+	if type(data) ~= "table" or not isAnnouncementAreaSelected(data.Area) or not rarityMatches(data) then return nil end
+	local wanted = tostring(data.Name or "")
+	if wanted == "" then return nil end
+	local list = collectPacks()
+	for _, item in ipairs(list) do
+		local node = item.prompt
+		while node and node ~= Workspace do
+			if node.Name == wanted then return item end
+			node = node.Parent
+		end
+	end
+	return nil
+end
+local function popPriorityPack()
+	for i = #pendingRarityAnnouncements, 1, -1 do
+		local data = pendingRarityAnnouncements[i]
+		if not rarityMatches(data) or not isAnnouncementAreaSelected(data.Area) then
+			table.remove(pendingRarityAnnouncements, i)
+		else
+			local target = findAnnouncedPack(data)
+			if target then table.remove(pendingRarityAnnouncements, i); return target, data end
+		end
+	end
+	return nil
+end
+local packAnnouncement = ReplicatedStorage:FindFirstChild("Remotes")
+	and ReplicatedStorage.Remotes:FindFirstChild("Game")
+	and ReplicatedStorage.Remotes.Game:FindFirstChild("PackAnnouncement")
+if packAnnouncement and packAnnouncement:IsA("RemoteEvent") then
+	track(packAnnouncement.OnClientEvent:Connect(function(data)
+		if type(data) == "table" and rarityMatches(data) then
+			table.insert(pendingRarityAnnouncements, data)
+			while #pendingRarityAnnouncements > 20 do table.remove(pendingRarityAnnouncements, 1) end
+			if prioritizeRarityOn then notify("Rarity", tostring(data.Rarity or data.RaridadeCarta or "Rarity") .. " / " .. tostring(data.Name or "Pack") .. " / Area " .. tostring(data.Area or "?"), "info", 3) end
+		end
+	end))
+end
 local function standPoint(part)
 	local flat = Vector3.new(AUTO_PACK_RETURN.X - part.Position.X, 0, AUTO_PACK_RETURN.Z - part.Position.Z)
 	local dir = flat.Magnitude > .1 and flat.Unit or Vector3.new(0, 0, 1)
@@ -2212,30 +2286,35 @@ local function autoPackLoop(token)
 			end
 			task.wait(2)
 		else
-			local target, origin
-			if autoPackArea == "All" then
-				target = pickPack(list, root.Position)
-				if target then
-					local stand = standPoint(target.part)
-					if AUTO_PACK_PACK_MOVE == "walk" then
-						walkTo(stand, token)
-					else
-						tpTo(stand)
-						task.wait(.25)
+			local target, origin, priorityData
+			if prioritizeRarityOn then target, priorityData = popPriorityPack() end
+			if target then
+				notify("Priorizar Rarity", tostring(priorityData.Name or "Pack") .. " / Area " .. tostring(priorityData.Area), "success", 3)
+			else
+				if autoPackAllAreas then
+					target = pickPack(list, root.Position)
+				else
+					local ranks = selectedAreaRanks()
+					if #ranks > 0 then
+						if autoPackAreaCursor > #ranks then autoPackAreaCursor = 1 end
+						local rank = ranks[autoPackAreaCursor]
+						origin = areaSpot(rank)
+						if origin then
+							tpTo(origin); task.wait(.35)
+							target = pickPack(list, origin, AUTO_PACK_AREA_RADIUS)
+						end
+						autoPackAreaCursor = autoPackAreaCursor + 1
 					end
 				end
-			else
-				origin = areaSpot(autoPackArea)
-				if not origin then
-					notify("Auto Pack", "Area " .. tostring(autoPackArea) .. " sem coordenada (AUTO_PACK_AREAS)", "error", 4)
-					if autoPackToggle then autoPackToggle(false) end
-					break
+				if target and autoPackAllAreas then
+					local stand = standPoint(target.part)
+					if AUTO_PACK_PACK_MOVE == "walk" then walkTo(stand, token) else tpTo(stand); task.wait(.25) end
 				end
-				tpTo(origin)
-				task.wait(.35)
-				target = pickPack(list, origin, AUTO_PACK_AREA_RADIUS)
 			end
 			if target and autoPackAlive(token) then
+				if priorityData then
+					walkTo(standPoint(target.part), token)
+				end
 				pcClick(target.prompt, target.part, token)
 				packCooldown[target.prompt] = os.clock() + AUTO_PACK_COOLDOWN
 				task.wait(.2)
@@ -2254,12 +2333,7 @@ local function setAutoPack(on)
 	local token = autoPackGeneration
 	if on then
 		areaOrder = getOrderedAreaIds()
-		if autoPackArea ~= "All" and not areaOrder[tonumber(autoPackArea)] then
-			notify("Auto Pack", "Area " .. tostring(autoPackArea) .. " sem coordenada (AUTO_PACK_AREAS)", "error", 4)
-			autoPackOn = false
-			if autoPackToggle then task.defer(autoPackToggle, false) end
-			return
-		end
+		autoPackAreaCursor = 1
 		task.spawn(function()
 			task.wait(.2)
 			if token == autoPackGeneration then autoPackLoop(token) end
@@ -2272,76 +2346,103 @@ end
 autoPackToggle = addToggle(farm, "Auto Pack", setAutoPack)
 
 local selectPackRow = rowFrame(farm, 38, true)
-local selectPackLabel = rowLabel(selectPackRow, "Select: All", UDim2.new(1, -42, 1, 0))
-local selectPackArrow = new("TextLabel", {
-	Parent = selectPackRow, Size = UDim2.fromOffset(28, 38), Position = UDim2.new(1, -34, 0, 0),
-	BackgroundTransparency = 1, Text = "+", Font = Enum.Font.GothamBlack, TextSize = 19,
-})
+local selectPackLabel = rowLabel(selectPackRow, "Select Areas: All", UDim2.new(1, -42, 1, 0))
+local selectPackArrow = new("TextLabel", { Parent = selectPackRow, Size = UDim2.fromOffset(28, 38), Position = UDim2.new(1, -34, 0, 0), BackgroundTransparency = 1, Text = "+", Font = Enum.Font.GothamBlack, TextSize = 19 })
 paint(selectPackArrow, { TextColor3 = "a" })
 local selectPackPanel = rowFrame(farm, 150, false)
 selectPackPanel.Visible = false
 mkStroke(selectPackPanel, "line", 1)
-local selectPackTitle = new("TextLabel", {
-	Parent = selectPackPanel, Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 5),
-	BackgroundTransparency = 1, Text = "AUTO PACK / SELECT", Font = Enum.Font.GothamBold,
-	TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
-})
+local selectPackTitle = new("TextLabel", { Parent = selectPackPanel, Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 5), BackgroundTransparency = 1, Text = "AUTO PACK / MULTI AREA", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
 paint(selectPackTitle, { TextColor3 = "a" })
 local selectGrid = new("Frame", { Parent = selectPackPanel, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -20, 0, 78) })
-new("UIGridLayout", {
-	Parent = selectGrid, CellSize = UDim2.new(.25, -5, 0, 34), CellPadding = UDim2.fromOffset(6, 8),
-	SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Left,
-})
+new("UIGridLayout", { Parent = selectGrid, CellSize = UDim2.new(.25, -5, 0, 34), CellPadding = UDim2.fromOffset(6, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Left })
 local areaButtons = {}
-local function areaKey(index) return (index == 1) and "All" or (index - 1) end
+local function updateAreaLabel()
+	local chosen = {}
+	for i = 1, 7 do if autoPackAreasSelected[i] then chosen[#chosen + 1] = "Area " .. i end end
+	selectPackLabel.Text = autoPackAllAreas and "Select Areas: All" or ("Select Areas: " .. (#chosen > 0 and table.concat(chosen, ", ") or "None"))
+end
 local function refreshAreaButtons()
 	for key, b in pairs(areaButtons) do
-		local sel = (key == autoPackArea)
-		b.BackgroundColor3 = sel and T.a or T.item
-		b.TextColor3 = sel and T.bg or T.text
+		local sel = (key == "All" and autoPackAllAreas) or (key ~= "All" and autoPackAreasSelected[key] == true)
+		b.BackgroundColor3 = sel and T.a or T.item; b.TextColor3 = sel and T.bg or T.text
 	end
+	updateAreaLabel()
 end
 for index, name in ipairs(AUTO_PACK_NAMES) do
-	local key = areaKey(index)
-	local button = new("TextButton", {
-		Parent = selectGrid, Text = name, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false, BorderSizePixel = 0,
-		TextTransparency = (key == "All" or AUTO_PACK_AREAS[key]) and 0 or .5,
-	})
-	mkCorner(button, 8)
-	areaButtons[key] = button
+	local key = (index == 1) and "All" or (index - 1)
+	local button = new("TextButton", { Parent = selectGrid, Text = name, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false, BorderSizePixel = 0, TextTransparency = (key == "All" or AUTO_PACK_AREAS[key]) and 0 or .5 })
+	mkCorner(button, 8); areaButtons[key] = button
 	track(button.Activated:Connect(function()
 		areaOrder = getOrderedAreaIds()
-		autoPackArea = key
-		selectPackLabel.Text = "Select: " .. name
-		refreshAreaButtons()
-		if key ~= "All" and not AUTO_PACK_AREAS[key] then
-			notify("Auto Pack", name .. " sem coordenada (AUTO_PACK_AREAS)", "warn", 3.5)
+		if key == "All" then autoPackAllAreas = true; table.clear(autoPackAreasSelected)
+		else
+			autoPackAllAreas = false; if autoPackAreasSelected[key] then autoPackAreasSelected[key] = nil else autoPackAreasSelected[key] = true end
+			if next(autoPackAreasSelected) == nil then autoPackAllAreas = true end
 		end
+		autoPackAreaCursor = 1; refreshAreaButtons()
 		if autoPackOn then setAutoPack(true) end
 	end))
 end
-local areaHint = new("TextLabel", {
-	Parent = selectPackPanel, Position = UDim2.fromOffset(10, 116), Size = UDim2.new(1, -20, 0, 28),
-	BackgroundTransparency = 1, Text = "All: busca o pacote mais proximo. Area 1-7: zonas ordenadas pela proximidade do jogador; Diblar desvia de jogadores no trajeto.",
-	Font = Enum.Font.Gotham, TextSize = 9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-})
-paint(areaHint, { TextColor3 = "dim" })
-reg(refreshAreaButtons)
+local areaHint = new("TextLabel", { Parent = selectPackPanel, Position = UDim2.fromOffset(10, 116), Size = UDim2.new(1, -20, 0, 28), BackgroundTransparency = 1, Text = "Selecione varias areas: o ciclo passa por cada uma e repete. All procura o pacote mais proximo.", Font = Enum.Font.Gotham, TextSize = 9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left })
+paint(areaHint, { TextColor3 = "dim" }); reg(refreshAreaButtons)
 local selectPackOpen = false
-track(selectPackRow.Activated:Connect(function()
-	selectPackOpen = not selectPackOpen
-	selectPackPanel.Visible = selectPackOpen
-	selectPackArrow.Text = selectPackOpen and "−" or "+"
-end))
+track(selectPackRow.Activated:Connect(function() selectPackOpen = not selectPackOpen; selectPackPanel.Visible = selectPackOpen; selectPackArrow.Text = selectPackOpen and "−" or "+" end))
+
 local diblarToggle = addToggle(farm, "Diblar", function(on)
 	diblarOn = on
 	notify("Diblar", on and "Desvios laterais ativados para jogadores no caminho" or "Desvios desativados", "info", 3)
 end)
+
+local prioritizeRarityToggle = addToggle(farm, "Priorizar Rarity", function(on)
+	prioritizeRarityOn = on
+	notify("Priorizar Rarity", on and "Anuncios selecionados serao priorizados" or "Prioridade de raridade desligada", "info", 3)
+end)
+local raritySelectRow = rowFrame(farm, 38, true)
+local raritySelectLabel = rowLabel(raritySelectRow, "Rarities: Evolutive, Supreme, Secret", UDim2.new(1, -42, 1, 0))
+local raritySelectArrow = new("TextLabel", { Parent = raritySelectRow, Size = UDim2.fromOffset(28, 38), Position = UDim2.new(1, -34, 0, 0), BackgroundTransparency = 1, Text = "+", Font = Enum.Font.GothamBlack, TextSize = 19 })
+paint(raritySelectArrow, { TextColor3 = "a" })
+local rarityPanel = rowFrame(farm, 82, false); rarityPanel.Visible = false; mkStroke(rarityPanel, "line", 1)
+local rarityGrid = new("Frame", { Parent = rarityPanel, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 12), Size = UDim2.new(1, -20, 0, 42) })
+new("UIGridLayout", { Parent = rarityGrid, CellSize = UDim2.new(1/3, -6, 0, 36), CellPadding = UDim2.fromOffset(6, 0), SortOrder = Enum.SortOrder.LayoutOrder })
+local rarityButtons = {}
+local function refreshRarityButtons()
+	local names = {}
+	for _, rarity in ipairs({ "Evolutive", "Supreme", "Secret" }) do
+		local b = rarityButtons[rarity]
+		local on = selectedRarities[rarity] == true
+		b.BackgroundColor3 = on and T.a or T.item; b.TextColor3 = on and T.bg or T.text
+		if on then names[#names + 1] = rarity end
+	end
+	raritySelectLabel.Text = "Rarities: " .. (#names > 0 and table.concat(names, ", ") or "None")
+end
+for _, rarity in ipairs({ "Evolutive", "Supreme", "Secret" }) do
+	local b = new("TextButton", { Parent = rarityGrid, Text = rarity, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false, BorderSizePixel = 0 })
+	mkCorner(b, 8); rarityButtons[rarity] = b
+	track(b.Activated:Connect(function() selectedRarities[rarity] = not selectedRarities[rarity]; refreshRarityButtons() end))
+end
+refreshRarityButtons()
+local rarityPanelOpen = false
+track(raritySelectRow.Activated:Connect(function() rarityPanelOpen = not rarityPanelOpen; rarityPanel.Visible = rarityPanelOpen; raritySelectArrow.Text = rarityPanelOpen and "−" or "+" end))
+local stopRarityRow = rowFrame(farm, 38, true)
+local stopRarityButton = new("TextButton", { Parent = stopRarityRow, Size = UDim2.new(1, -12, 1, -6), Position = UDim2.fromOffset(6, 3), Text = "STOP ALL TO GET RARITY", Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false, BorderSizePixel = 0 })
+mkCorner(stopRarityButton, 8); paint(stopRarityButton, { BackgroundColor3 = "b", TextColor3 = "text" })
+track(stopRarityButton.Activated:Connect(function()
+	if not prioritizeRarityOn then prioritizeRarityOn = true; if prioritizeRarityToggle then prioritizeRarityToggle(true) end end
+	if robotToggle then robotToggle(false) end
+	if cellToggle then cellToggle(false) end
+	if digToggle then digToggle(false) end
+	if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
+	if not autoPackOn and autoPackToggle then autoPackToggle(true) end
+	local h = hum(); if h then h.Health = 0 end
+	notify("Rarity", "Farmas pausadas; aguardando renascimento e pacote prioritario", "info", 4)
+end))
 resetAutoPack = function()
 	if autoPackToggle then autoPackToggle(false) end
-	autoPackArea = "All"
+	autoPackAllAreas = true
+	table.clear(autoPackAreasSelected)
+	autoPackAreaCursor = 1
 	areaOrder = getOrderedAreaIds()
-	selectPackLabel.Text = "Select: All"
 	refreshAreaButtons()
 end
 resetDiblar = function()
