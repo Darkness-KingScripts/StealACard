@@ -1,5 +1,5 @@
 -- ===== PARTE 1 (cole primeiro) =====
--- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
+-- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-8/All + Only Farm Priority + Players Using + Gargantua/Event Horizon/Pulsar)
 -- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
 -- Abrir/fechar: clique na watermark ou RightShift (PC)
 
@@ -35,6 +35,12 @@ CFG = {
 	-- FILL: imagem do Denji -- nenhum dos dois arquivos traz o id; suba a imagem em create.roblox.com (Assets > Images),
 	-- copie o Asset ID da IMAGEM (nao o do Decal) e cole como "rbxassetid://ID". Com "rbxassetid://0" aparece a letra D.
 	DenjiImage    = "rbxassetid://0",
+	-- Players Using: relay HTTP (veja DarknessHub_Presence_Server.txt)
+	-- FILL: PresenceUrl -- URL publica HTTPS do relay, sem barra final (ex.: "https://meu-relay.onrender.com"). Vazio = aba mostra "Relay not configured".
+	PresenceUrl   = "",
+	PresenceKey   = "",                        -- opcional: mesmo valor da variavel HUB_KEY do relay
+	PresencePoll  = 12,                        -- segundos entre atualizacoes
+	OwnerName     = "wjebjebe",                -- recebe a tag Script Owner na lista
 }
 
 env = (getgenv and getgenv()) or _G
@@ -83,10 +89,13 @@ THEMES = {
 	{ n = "Galaxy",    fx = "galaxy",  fxName = "Nebulosa e estrela cadente", bg = rgb(5, 4, 16),   panel = rgb(12, 9, 34),   item = rgb(21, 15, 56),  a = rgb(100, 170, 255), b = rgb(225, 110, 255), text = rgb(236, 236, 255), dim = rgb(132, 132, 188) },
 	{ n = "Storm",     fx = "storm",   fxName = "Nuvens, chuva e relampago ramificado",       bg = rgb(7, 10, 17),  panel = rgb(15, 21, 33),  item = rgb(25, 33, 50),  a = rgb(255, 226, 70),  b = rgb(90, 150, 255),  text = rgb(240, 244, 255), dim = rgb(125, 138, 166) },
 	{ n = "Firefly",   fx = "firefly", fxName = "Capim e vaga-lumes organicos",           bg = rgb(5, 11, 9),   panel = rgb(9, 23, 19),   item = rgb(15, 37, 30),  a = rgb(190, 255, 120), b = rgb(255, 214, 90),  text = rgb(240, 255, 232), dim = rgb(122, 162, 136) },
+	{ n = "Gargantua", fx = "gargantua", fxName = "Disco de acrecao e lente gravitacional", bg = rgb(5, 3, 3), panel = rgb(16, 9, 6), item = rgb(28, 16, 10), a = rgb(255, 150, 50), b = rgb(255, 214, 140), text = rgb(255, 240, 220), dim = rgb(176, 138, 108) },
+	{ n = "Event Horizon", fx = "eventhorizon", fxName = "Anel de fotons e jatos relativisticos", bg = rgb(4, 3, 10), panel = rgb(12, 8, 22), item = rgb(20, 13, 36), a = rgb(255, 120, 50), b = rgb(90, 150, 255), text = rgb(255, 240, 225), dim = rgb(160, 130, 150) },
+	{ n = "Pulsar", fx = "pulsar", fxName = "Estrela de neutrons e feixes de radio", bg = rgb(3, 5, 14), panel = rgb(8, 13, 30), item = rgb(14, 22, 48), a = rgb(120, 200, 255), b = rgb(180, 120, 255), text = rgb(230, 242, 255), dim = rgb(115, 135, 185) },
 }
 
 T, curTheme, regs, spinners = {}, nil, {}, {}
-local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125, Aurora = 30, Synthwave = 70, Galaxy = 36, Storm = 100, Firefly = 22 }
+local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125, Aurora = 30, Synthwave = 70, Galaxy = 36, Storm = 100, Firefly = 22, Gargantua = 16, ["Event Horizon"] = 14, Pulsar = 60 }
 effectSpeed = 70
 effectsHidden = false
  -- definido junto da camada de efeitos
@@ -136,6 +145,8 @@ local UI_EN = {
 	["Desvios desativados"] = "Avoidance disabled",
 	["Anuncios selecionados serao priorizados"] = "Selected announcements will be prioritized",
 	["Prioridade de raridade desligada"] = "Rarity priority disabled",
+	["Somente pacotes prioritarios serao coletados"] = "Only priority packs will be collected",
+	["Coleta normal restaurada"] = "Normal collection restored",
 	["Pack achado!"] = "Pack found!",
 	["ManualDrop nao encontrado"] = "ManualDrop remote was not found",
 	["ManualDrop nao pode ser executado"] = "ManualDrop could not be executed",
@@ -1244,7 +1255,8 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
--- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====-- ===== PARTE 2 =====
+-- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
+- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
@@ -1470,6 +1482,261 @@ FXMAP.firefly = function()
 			at(m.o, m.x, m.y + math.sin(t * .3 + m.s) * 3)
 		end
 		for _, g in ipairs(front) do g.o.Rotation = math.sin(t * 1.1 + g.x * .025) * g.lean + gust end
+	end
+end
+
+-- GARGANTUA: buraco negro supermassivo estilo Interstellar. Disco fino quase de perfil, imagem do fundo do disco dobrada por cima e por
+-- baixo da sombra (lente gravitacional), anel de fotons, brilho Doppler (lado que se aproxima fica mais claro) e estrelas deformadas
+FXMAP.gargantua = function()
+	local cx, cy, Rs = FXW * .5, FXH * .46, 34
+	local TILT = -.05
+	local deep = rgb(200, 62, 22)
+	local stars, disk, top, bot = {}, {}, {}, {}
+	for i = 1, 42 do stars[i] = { o = dot(rnd(1, 2.4), (i % 6 == 0) and T.b or T.text, .5), x = rnd(0, FXW), y = rnd(0, FXH), p = rnd(0, 6.28) } end
+	local glow = orb(Rs * 2.6, T.a, .9, { 2.8, 1.8, 1 }); at(glow, cx, cy)
+	local halo = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(Rs * 3.2, Rs * 3.2), BackgroundTransparency = 1 })
+	mkRound(halo); fxStroke(halo, T.a, 8, .9)
+	for i = 1, 84 do disk[i] = { o = dot(rnd(1.3, 3.2), T.text, .3), r = 46 + rnd(0, 1) ^ 1.6 * 128, a = rnd(0, 6.2832), s = rnd(.9, 1.1), z = rnd(1.3, 3.2) } end
+	for i = 1, 46 do top[i] = { o = dot(rnd(1.4, 3), T.text, .3), a = rnd(3.1416, 6.2832), k = rnd(0, 1) } end
+	for i = 1, 24 do bot[i] = { o = dot(rnd(1.2, 2.4), T.text, .4), a = rnd(0, 3.1416), k = rnd(0, 1) } end
+	local band = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy + Rs * .1), Size = UDim2.fromOffset(352, 9), BackgroundColor3 = T.a, ZIndex = 4 })
+	mkRound(band); fxGrad(band, deep, T.text, 0, NS({ NK(0, 1), NK(.16, .88), NK(.5, .6), NK(.84, .22), NK(1, .78) }))
+	local core = dot(Rs * 2, rgb(0, 0, 0), 0); at(core, cx, cy); core.ZIndex = 3
+	local ph = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(Rs * 2.14, Rs * 2.14), BackgroundTransparency = 1, ZIndex = 4 })
+	mkRound(ph); fxStroke(ph, T.text, 2.2, .2)
+	return function(dt, t)
+		local sp = effectSpeed / 16
+		for _, s in ipairs(stars) do
+			local dx, dy = s.x - cx, s.y - cy
+			local k = 1 + (Rs * Rs * 2.4) / (dx * dx + dy * dy + 500)
+			at(s.o, cx + dx * k, cy + dy * k)
+			s.o.BackgroundTransparency = cl(.25 + .6 * (.5 + .5 * math.sin(t * 1.5 + s.p)))
+		end
+		for _, p in ipairs(disk) do
+			local omega = 1.6 * (70 / p.r) ^ 1.5 * p.s
+			p.a = (p.a + dt * omega * sp) % 6.2832
+			local x, y = rot2(math.cos(p.a) * p.r, math.sin(p.a) * p.r * .075, TILT)
+			local heat = cl(1 - (p.r - 46) / 128)
+			local beam = .5 + .5 * math.cos(p.a)
+			local front = math.sin(p.a) >= 0
+			local hidden = (not front) and math.abs(math.cos(p.a) * p.r) < Rs * 1.02
+			at(p.o, cx + x, cy + y)
+			p.o.BackgroundColor3 = deep:Lerp(T.a, cl(heat * 1.4)):Lerp(T.text, cl((heat - .55) * 2.2))
+			p.o.BackgroundTransparency = hidden and 1 or cl(.78 - .68 * (.25 + .75 * beam) * (.35 + .65 * heat))
+			p.o.ZIndex = front and 5 or 1
+			local sz = p.z * (.8 + .5 * heat) * (1 + .25 * beam)
+			p.o.Size = UDim2.fromOffset(sz, sz)
+		end
+		for _, p in ipairs(top) do
+			local rl = Rs * 1.1 + p.k * 30
+			p.a += dt * 1.6 * (70 / (rl * 1.9)) ^ 1.5 * sp
+			if p.a > 6.2832 then p.a = 3.1416 end
+			local x, y = rot2(math.cos(p.a) * rl, math.sin(p.a) * rl, TILT)
+			local beam = .5 + .5 * math.cos(p.a)
+			at(p.o, cx + x, cy + y)
+			p.o.BackgroundColor3 = T.a:Lerp(T.text, cl(1 - p.k) * .85)
+			p.o.BackgroundTransparency = cl(.68 - .58 * (.3 + .7 * beam) * (1 - p.k * .5))
+			p.o.ZIndex = 4
+		end
+		for _, p in ipairs(bot) do
+			local rb = Rs * 1.06 + p.k * 9
+			p.a += dt * 1.6 * (70 / (rb * 1.9)) ^ 1.5 * sp
+			if p.a > 3.1416 then p.a = 0 end
+			local x, y = rot2(math.cos(p.a) * rb, math.sin(p.a) * rb, TILT)
+			local beam = .5 + .5 * math.cos(p.a)
+			at(p.o, cx + x, cy + y)
+			p.o.BackgroundColor3 = deep:Lerp(T.a, 1 - p.k)
+			p.o.BackgroundTransparency = cl(.8 - .6 * (.3 + .7 * beam))
+			p.o.ZIndex = 4
+		end
+		local ps = Rs * 2.14 * (1 + .012 * math.sin(t * 1.3))
+		ph.Size = UDim2.fromOffset(ps, ps)
+		band.BackgroundTransparency = cl(.08 + .05 * math.sin(t * .9))
+	end
+end
+
+-- EVENT HORIZON: anel assimetrico estilo imagem do EHT (lado de baixo/esquerda mais brilhante por beaming relativistico, plasma turbulento
+-- em orbita kepleriana) com sombra central, anel de fotons e dois jatos relativisticos com nos de plasma subindo e descendo
+FXMAP.eventhorizon = function()
+	local cx, cy, Rs = FXW * .5, FXH * .47, 38
+	local BRIGHT = 2.356
+	local JA, L = .21, 215
+	local dir = Vector2.new(math.sin(JA), -math.cos(JA))
+	local stars, ringP, knots = {}, {}, {}
+	for i = 1, 40 do stars[i] = { o = dot(rnd(1, 2.4), (i % 5 == 0) and T.b or T.text, .5), x = rnd(0, FXW), y = rnd(0, FXH), p = rnd(0, 6.28) } end
+	local glow = orb(Rs * 2.4, T.a, .92, { 3, 1.8, 1 }); at(glow, cx, cy)
+	for s = -1, 1, 2 do
+		local ex, ey = cx + dir.X * L * s, cy + dir.Y * L * s
+		local wide = fxLine(cx, cy, ex, ey, T.b, 12, 0)
+		fxGrad(wide, T.b, T.b, 0, NS({ NK(0, .72), NK(.3, .9), NK(1, 1) }))
+		local thin = fxLine(cx, cy, ex, ey, T.text, 2.4, 0)
+		fxGrad(thin, T.text, T.b, 0, NS({ NK(0, .35), NK(.4, .8), NK(1, 1) }))
+		for i = 1, 6 do knots[#knots + 1] = { o = dot(rnd(3, 6), T.text, .2), s = s, f = rnd(0, 1), v = rnd(.1, .18), w = rnd(0, 6.28) } end
+	end
+	local function glowRing(d, th, a0, a1, a2)
+		local f = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(d, d * .92), BackgroundTransparency = 1, Rotation = -10 })
+		mkRound(f)
+		local st = fxStroke(f, T.a, th, 0)
+		fxGrad(st, T.text, T.a, -45, NS({ NK(0, a0), NK(.5, a1), NK(1, a2) }))
+		return f, st
+	end
+	local _, sA = glowRing(130, 12, .35, .7, .95)
+	local _, sB = glowRing(130, 5, .1, .5, .9)
+	glowRing(118, 1.6, .05, .5, .85)
+	for i = 1, 120 do
+		ringP[i] = { o = dot(rnd(1.4, 4), T.a, .3), r = 64 + (rnd(0, 1) + rnd(0, 1) + rnd(0, 1) - 1.5) * 16, a = rnd(0, 6.2832), s = rnd(.8, 1.2), p = rnd(0, 6.28), z = rnd(1.4, 4) }
+		ringP[i].o.ZIndex = 2
+	end
+	local core = dot(Rs * 2, rgb(0, 0, 0), 0); at(core, cx, cy); core.ZIndex = 3; fxStroke(core, T.text, 1.5, .5)
+	return function(dt, t)
+		local sp = effectSpeed / 14
+		for _, s in ipairs(stars) do
+			local dx, dy = s.x - cx, s.y - cy
+			local k = 1 + (Rs * Rs * 1.6) / (dx * dx + dy * dy + 600)
+			at(s.o, cx + dx * k, cy + dy * k)
+			s.o.BackgroundTransparency = cl(.25 + .6 * (.5 + .5 * math.sin(t * 1.4 + s.p)))
+		end
+		for _, p in ipairs(ringP) do
+			p.a = (p.a + dt * .9 * (64 / p.r) ^ 1.5 * p.s * sp) % 6.2832
+			local x, y = rot2(math.cos(p.a) * p.r, math.sin(p.a) * p.r * .9, -.18)
+			local beam = ((1 + math.cos(p.a - BRIGHT)) * .5) ^ 1.7
+			local flick = cl(.5 + math.noise(t * 1.3, p.p))
+			at(p.o, cx + x, cy + y)
+			p.o.BackgroundColor3 = T.a:Lerp(T.text, cl(beam * .9))
+			p.o.BackgroundTransparency = cl(.9 - .84 * (.1 + .9 * beam) * (.55 + .45 * flick))
+			local sz = p.z * (.8 + .6 * beam)
+			p.o.Size = UDim2.fromOffset(sz, sz)
+		end
+		sA.Thickness = 12 + 2 * math.sin(t * 1.1)
+		sB.Thickness = 5 + math.sin(t * 1.7 + 1)
+		for _, k in ipairs(knots) do
+			k.f = (k.f + dt * k.v * sp) % 1
+			local d = 40 + k.f * (L - 40)
+			local wob = math.sin(t * 2 + k.w) * 2.2 * k.f
+			at(k.o, cx + dir.X * d * k.s - dir.Y * wob, cy + dir.Y * d * k.s + dir.X * wob)
+			k.o.BackgroundColor3 = T.text:Lerp(T.b, k.f)
+			k.o.BackgroundTransparency = cl(.15 + .85 * k.f)
+		end
+	end
+end
+
+-- PULSAR: estrela de neutrons girando com eixo magnetico inclinado, dois feixes de radio em farol (o pulso aparece quando o feixe aponta para
+-- o observador), linhas de campo dipolar, toro de vento do pulsar no equador, frentes de onda de radio e perfil de pulsos rolando (estilo CP 1919)
+FXMAP.pulsar = function()
+	local cx, cy = FXW * .5, FXH * .5
+	local AL = .62
+	local sinA, cosA = math.sin(AL), math.cos(AL)
+	local R0, LB = 24, 150
+	local stars, wind, field, pole, rings, strip, hist = {}, {}, {}, {}, {}, {}, {}
+	local function rotv(u, v, w, ph)
+		local x1 = u * cosA + v * sinA
+		local y1 = -u * sinA + v * cosA
+		local c, s = math.cos(ph), math.sin(ph)
+		return x1 * c + w * s, y1, -x1 * s + w * c
+	end
+	for i = 1, 42 do stars[i] = { o = dot(rnd(1, 2.4), (i % 5 == 0) and T.b or T.text, .5), x = rnd(0, FXW), y = rnd(0, FXH), p = rnd(0, 6.28) } end
+	for i = 1, 40 do wind[i] = { o = dot(rnd(1.2, 2.6), T.b, .5), a = rnd(0, 6.2832), r = rnd(26, 130) } end
+	for _, Lsh in ipairs({ 1.9, 3.1 }) do
+		for _, phi in ipairs({ 0, 2.0944, 4.1888 }) do
+			for j = 1, 11 do
+				field[#field + 1] = { o = dot(1.7, T.b, .5), th = .2 + (j - 1) / 10 * (3.1416 - .4), L = Lsh, phi = phi }
+			end
+		end
+	end
+	for i = 1, 3 do
+		local r = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1 })
+		mkRound(r)
+		rings[i] = { o = r, st = fxStroke(r, T.a, 1.6, 1), life = 0 }
+	end
+	for i = 1, 2 do
+		local gl = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(100, 14), BackgroundColor3 = T.a, BackgroundTransparency = .6 })
+		mkRound(gl); fxGrad(gl, T.a, T.a, 0, NS({ NK(0, .2), NK(.6, .7), NK(1, 1) }))
+		local core = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(100, 3), BackgroundColor3 = T.text })
+		mkRound(core); fxGrad(core, T.text, T.a, 0, NS({ NK(0, 0), NK(.7, .5), NK(1, 1) }))
+		local tip, tipL = orb(16, T.text, .3, { 3.8, 2.2, 1 })
+		pole[i] = { sg = (i == 1) and 1 or -1, gl = gl, core = core, tip = tip, tipL = tipL, was = 0 }
+	end
+	local star, starL = orb(15, T.text, .05, { 5, 2.8, 1 }); at(star, cx, cy); star.ZIndex = 3
+	local nb, bw = 48, 3
+	for i = 1, nb do
+		strip[i] = fxNew("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(12 + (i - 1) * (bw + 1), FXH - 10), Size = UDim2.fromOffset(bw, 2), BackgroundColor3 = T.a, BackgroundTransparency = .5 })
+		hist[i] = 0
+	end
+	local ph, hAcc, spawnCd = 0, 0, 0
+	return function(dt, t)
+		ph += dt * 4.19 * effectSpeed / 60
+		spawnCd -= dt
+		for _, s in ipairs(stars) do
+			at(s.o, s.x, s.y)
+			s.o.BackgroundTransparency = cl(.25 + .65 * (.5 + .5 * math.sin(t * 1.5 + s.p)))
+		end
+		local total = 0
+		for _, p in ipairs(pole) do
+			local x, y, z = rotv(0, p.sg, 0, ph)
+			local zn = z / sinA
+			local pulse = cl(zn) ^ 3
+			total += pulse
+			local tx, ty = x * LB, -y * LB
+			local len = math.max(math.sqrt(tx * tx + ty * ty), 2)
+			local rot = math.deg(math.atan2(ty, tx))
+			local mx, my = cx + tx / 2, cy + ty / 2
+			local zi = (zn > 0) and 5 or 1
+			p.core.Position = UDim2.fromOffset(mx, my); p.core.Size = UDim2.fromOffset(len, 2 + 3 * pulse); p.core.Rotation = rot; p.core.ZIndex = zi
+			p.gl.Position = UDim2.fromOffset(mx, my); p.gl.Size = UDim2.fromOffset(len, 10 + 34 * pulse); p.gl.Rotation = rot; p.gl.ZIndex = zi
+			p.gl.BackgroundTransparency = cl(.7 - .45 * pulse)
+			at(p.tip, cx + tx, cy + ty)
+			p.tip.Size = UDim2.fromOffset(8 + 30 * pulse, 8 + 30 * pulse); p.tip.ZIndex = zi
+			p.tipL[3].BackgroundTransparency = cl(.9 - .85 * pulse)
+			p.tipL[2].BackgroundTransparency = cl(.95 - .5 * pulse)
+			p.tipL[1].BackgroundTransparency = cl(.99 - .2 * pulse)
+			if pulse > .92 and p.was <= .92 and spawnCd <= 0 then
+				for _, r in ipairs(rings) do
+					if r.life <= 0 then r.life = 1.4; spawnCd = .15; break end
+				end
+			end
+			p.was = pulse
+		end
+		local sz = 15 + 6 * cl(total)
+		star.Size = UDim2.fromOffset(sz, sz)
+		starL[1].BackgroundTransparency = cl(.96 - .3 * total)
+		starL[2].BackgroundTransparency = cl(.9 - .4 * total)
+		for _, r in ipairs(rings) do
+			if r.life > 0 then
+				r.life -= dt
+				local k = 1 - math.max(r.life, 0) / 1.4
+				local d = 20 + k * 360
+				r.o.Size = UDim2.fromOffset(d, d)
+				r.st.Transparency = (r.life > 0) and cl(.35 + .65 * k) or 1
+			end
+		end
+		for _, f in ipairs(field) do
+			local sn = math.sin(f.th)
+			local r = f.L * sn * sn * R0
+			local x, y, z = rotv(r * sn * math.cos(f.phi), r * math.cos(f.th), r * sn * math.sin(f.phi), ph)
+			local depth = cl(.5 + z / (f.L * R0 * 1.2) * .5)
+			at(f.o, cx + x, cy - y)
+			f.o.BackgroundTransparency = cl(.85 - .55 * depth)
+			f.o.ZIndex = (z > 0) and 4 or 1
+		end
+		for _, w in ipairs(wind) do
+			w.r += dt * 6
+			w.a += dt * .15
+			if w.r > 130 then w.r = 26 end
+			local x, y = rot2(math.cos(w.a) * w.r, math.sin(w.a) * w.r * .17, -.12)
+			at(w.o, cx + x, cy + y)
+			w.o.BackgroundTransparency = cl(.35 + .6 * (w.r - 26) / 104)
+			w.o.ZIndex = (math.sin(w.a) > 0) and 4 or 1
+		end
+		hAcc += dt
+		if hAcc > .06 then
+			hAcc = 0
+			table.remove(hist, 1)
+			hist[#hist + 1] = cl(total)
+			for i, b in ipairs(strip) do
+				b.Size = UDim2.fromOffset(bw, 2 + 30 * hist[i])
+				b.BackgroundTransparency = cl(.55 - .35 * hist[i])
+			end
+		end
 	end
 end
 
@@ -2002,7 +2269,7 @@ end
 
 autoFarmSpeedToggle = addToggle(farm, "Auto Farm Speed", setAutoFarmSpeed)
 
--- AUTO PACK: Select (All + Area 1..7), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
+-- AUTO PACK: Select (All + Area 1..8), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
 end
 local autoPackStop
 do
@@ -2011,6 +2278,7 @@ local autoPackAllAreas = true
 local autoPackAreasSelected = {}
 local autoPackAreaCursor = 1
 local prioritizeRarityOn = false
+local onlyPriorityOn = false
 local selectedRarities = { Evolutive = true, Supreme = true, Secret = true }
 local pendingRarityAnnouncements = {}
 local autoPackGeneration = 0
@@ -2035,15 +2303,16 @@ local AUTO_PACK_AREAS = {
 	[5] = { min = Vector3.new(-31, 3, 1330), max = Vector3.new(-27, 3, 1379) },
 	[6] = { min = Vector3.new(37, 3, 1717), max = Vector3.new(45, 3, 1767) },
 	[7] = { min = Vector3.new(-24, 3, 2209), max = Vector3.new(-15, 3, 2261) },
+	[8] = { min = Vector3.new(-28, 3, 2911), max = Vector3.new(-11, 3, 2953) },
 }
--- A ordem visual Area 1..7 e dinamica: Area 1 e a zona mais proxima do jogador.
+-- A ordem visual Area 1..8 e dinamica: Area 1 e a zona mais proxima do jogador.
 local function areaCenter(id)
 	local a = AUTO_PACK_AREAS[id]
 	return Vector3.new((a.min.X + a.max.X) / 2, math.max(a.min.Y, a.max.Y), (a.min.Z + a.max.Z) / 2)
 end
 local function getOrderedAreaIds()
 	local root = hrp()
-	local ids = { 1, 2, 3, 4, 5, 6, 7 }
+	local ids = { 1, 2, 3, 4, 5, 6, 7, 8 }
 	table.sort(ids, function(a, b)
 		if not root then return a < b end
 		return (areaCenter(a) - root.Position).Magnitude < (areaCenter(b) - root.Position).Magnitude
@@ -2051,7 +2320,7 @@ local function getOrderedAreaIds()
 	return ids
 end
 local areaOrder = getOrderedAreaIds()
-local AUTO_PACK_NAMES = { "All", "Area 1", "Area 2", "Area 3", "Area 4", "Area 5", "Area 6", "Area 7" }
+local AUTO_PACK_NAMES = { "All", "Area 1", "Area 2", "Area 3", "Area 4", "Area 5", "Area 6", "Area 7", "Area 8" }
 local packCooldown = setmetatable({}, { __mode = "k" })
 
 local function autoPackActive(token)
@@ -2238,7 +2507,7 @@ end
 -- PRIORIDADE DE RARIDADE: o evento informa nome do pacote e numero da area.
 local function selectedAreaRanks()
 	local out = {}
-	for rank = 1, 7 do if autoPackAreasSelected[rank] then out[#out + 1] = rank end end
+	for rank = 1, 8 do if autoPackAreasSelected[rank] then out[#out + 1] = rank end end
 	return out
 end
 local function isAnnouncementAreaSelected(areaId)
@@ -2246,7 +2515,7 @@ local function isAnnouncementAreaSelected(areaId)
 	local n = tonumber(areaId)
 	if not n then return false end
 	-- Aceita tanto o numero fisico enviado pelo evento quanto a posicao do seletor ordenado.
-	for rank = 1, 7 do
+	for rank = 1, 8 do
 		if autoPackAreasSelected[rank] and (rank == n or areaOrder[rank] == n) then return true end
 	end
 	return false
@@ -2333,7 +2602,7 @@ if packAnnouncement and packAnnouncement:IsA("RemoteEvent") then
 		if type(data) == "table" and rarityMatches(data) then
 			table.insert(pendingRarityAnnouncements, data)
 			while #pendingRarityAnnouncements > 20 do table.remove(pendingRarityAnnouncements, 1) end
-			if prioritizeRarityOn then
+			if prioritizeRarityOn or onlyPriorityOn then
 				notify("Pack achado!", tostring(data.Name or "Pack") .. " | " .. tostring(data.Rarity or "?") .. " / " .. tostring(data.RaridadeCarta or "?") .. " | Area " .. tostring(data.Area or "?"), "info", 4)
 			end
 		end
@@ -2387,10 +2656,10 @@ local function autoPackLoop(token)
 			task.wait(2)
 		else
 			local target, origin, priorityData
-			if prioritizeRarityOn then target, priorityData = popPriorityPack() end
+			if prioritizeRarityOn or onlyPriorityOn then target, priorityData = popPriorityPack() end
 			if target then
 				notify("Priorizar Rarity", tostring(priorityData.Name or "Pack") .. " / Area " .. tostring(priorityData.Area), "success", 3)
-			else
+			elseif not onlyPriorityOn then
 				if autoPackAllAreas then
 					target = pickPack(list, root.Position)
 				else
@@ -2449,17 +2718,17 @@ local selectPackRow = rowFrame(farm, 38, true)
 local selectPackLabel = rowLabel(selectPackRow, "Select Areas: All", UDim2.new(1, -42, 1, 0))
 local selectPackArrow = new("TextLabel", { Parent = selectPackRow, Size = UDim2.fromOffset(28, 38), Position = UDim2.new(1, -34, 0, 0), BackgroundTransparency = 1, Text = "+", Font = Enum.Font.GothamBlack, TextSize = 19 })
 paint(selectPackArrow, { TextColor3 = "a" })
-local selectPackPanel = rowFrame(farm, 150, false)
+local selectPackPanel = rowFrame(farm, 192, false)
 selectPackPanel.Visible = false
 mkStroke(selectPackPanel, "line", 1)
 local selectPackTitle = new("TextLabel", { Parent = selectPackPanel, Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 5), BackgroundTransparency = 1, Text = "AUTO PACK / MULTI AREA", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
 paint(selectPackTitle, { TextColor3 = "a" })
-local selectGrid = new("Frame", { Parent = selectPackPanel, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -20, 0, 78) })
+local selectGrid = new("Frame", { Parent = selectPackPanel, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -20, 0, 120) })
 new("UIGridLayout", { Parent = selectGrid, CellSize = UDim2.new(.25, -5, 0, 34), CellPadding = UDim2.fromOffset(6, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Left })
 local areaButtons = {}
 local function updateAreaLabel()
 	local chosen = {}
-	for i = 1, 7 do if autoPackAreasSelected[i] then chosen[#chosen + 1] = "Area " .. i end end
+	for i = 1, 8 do if autoPackAreasSelected[i] then chosen[#chosen + 1] = "Area " .. i end end
 	selectPackLabel.Text = tr(autoPackAllAreas and "Select Areas: All" or ("Select Areas: " .. (#chosen > 0 and table.concat(chosen, ", ") or "None")))
 end
 local function refreshAreaButtons()
@@ -2484,7 +2753,7 @@ for index, name in ipairs(AUTO_PACK_NAMES) do
 		if autoPackOn then setAutoPack(true) end
 	end))
 end
-local areaHint = new("TextLabel", { Parent = selectPackPanel, Position = UDim2.fromOffset(10, 116), Size = UDim2.new(1, -20, 0, 28), BackgroundTransparency = 1, Text = "Selecione varias areas: o ciclo passa por cada uma e repete. All procura o pacote mais proximo.", Font = Enum.Font.Gotham, TextSize = 9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left })
+local areaHint = new("TextLabel", { Parent = selectPackPanel, Position = UDim2.fromOffset(10, 156), Size = UDim2.new(1, -20, 0, 28), BackgroundTransparency = 1, Text = "Selecione varias areas: o ciclo passa por cada uma e repete. All procura o pacote mais proximo.", Font = Enum.Font.Gotham, TextSize = 9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left })
 paint(areaHint, { TextColor3 = "dim" }); reg(refreshAreaButtons)
 local selectPackOpen = false
 track(selectPackRow.Activated:Connect(function() selectPackOpen = not selectPackOpen; selectPackPanel.Visible = selectPackOpen; selectPackArrow.Text = selectPackOpen and "−" or "+" end))
@@ -2497,6 +2766,10 @@ end)
 local prioritizeRarityToggle = addToggle(farm, "Priorizar Rarity", function(on)
 	prioritizeRarityOn = on
 	notify("Priorizar Rarity", on and "Anuncios selecionados serao priorizados" or "Prioridade de raridade desligada", "info", 3)
+end)
+local onlyPriorityToggle = addToggle(farm, "Only Farm Priority", function(on)
+	onlyPriorityOn = on
+	notify("Only Farm Priority", on and "Somente pacotes prioritarios serao coletados" or "Coleta normal restaurada", "info", 3)
 end)
 local raritySelectRow = rowFrame(farm, 38, true)
 local raritySelectLabel = rowLabel(raritySelectRow, "Rarities: Evolutive, Supreme, Secret", UDim2.new(1, -42, 1, 0))
@@ -3000,6 +3273,297 @@ local hideEffectToggle = addToggle(info, "Hide Effect", function(on)
 end)
 
 
+-- ABA PLAYERS USING (por ultimo, abaixo da Info) ------------------------------------------------------------------------------
+-- O hub envia (id, nome, place, job) para um relay HTTP e a aba lista quem esta usando o hub neste jogo: avatar, nome e botao Join
+-- (TeleportToPlaceInstance). Hide Server para de enviar e tira voce da lista dos outros. Relay pronto: DarknessHub_Presence_Server.txt
+do
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local page = createTab("Players Using", "◉")
+local BLOOD = rgb(235, 24, 44)
+local hidden, ownerId, polling = false, nil, false
+local rows, thumbs, tagFx, current = {}, {}, {}, {}
+local poll, youRefresh
+
+task.spawn(function()
+	local ok, id = pcall(function() return Players:GetUserIdFromNameAsync(tostring(CFG.OwnerName or "")) end)
+	if ok then ownerId = id end
+end)
+local function isOwner(userId, name)
+	if ownerId then return userId == ownerId end
+	return type(name) == "string" and name:lower() == tostring(CFG.OwnerName or ""):lower()
+end
+local function onColor(c) return (c.R * 0.299 + c.G * 0.587 + c.B * 0.114) > 0.6 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1) end
+
+-- HTTP (qualquer executor com request/http_request) --------------------------------------------------------------------------
+local function call(method, path, body)
+	local base = tostring(CFG.PresenceUrl or "")
+	if base == "" then return nil, "not configured" end
+	local fn = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
+	if not fn then return nil, "no http function in this executor" end
+	local ok, res = pcall(fn, {
+		Url = base .. path, Method = method,
+		Headers = { ["Content-Type"] = "application/json", ["x-hub-key"] = tostring(CFG.PresenceKey or "") },
+		Body = body and HttpService:JSONEncode(body) or nil,
+	})
+	if not ok or type(res) ~= "table" then return nil, tostring(res) end
+	if res.StatusCode and (res.StatusCode < 200 or res.StatusCode >= 300) then return nil, "HTTP " .. tostring(res.StatusCode) end
+	local okj, data = pcall(function() return HttpService:JSONDecode(res.Body or "null") end)
+	return (okj and type(data) == "table") and data or {}, nil
+end
+local function myPing(hide)
+	return { v = 1, u = lp.UserId, n = lp.Name, d = lp.DisplayName, p = game.PlaceId, j = game.JobId, hide = hide }
+end
+env.__DarknessLeave = function()
+	task.spawn(function() pcall(call, "POST", "/ping", myPing(true)) end)
+end
+
+-- Tag "Script Owner": estilo Blood, brilho pulsando como batimento, reflexo varrendo e gotas escorrendo -------------------------
+local function makeOwnerTag(parent, x, y)
+	local W, H = 104, 18
+	local holder = new("Frame", { Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1 })
+	local glow = new("Frame", { Parent = holder, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(1, 14, 1, 12), BackgroundColor3 = BLOOD, BackgroundTransparency = .86, BorderSizePixel = 0 })
+	mkCorner(glow, 10)
+	local tag = new("Frame", { Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClipsDescendants = true })
+	mkCorner(tag, 5)
+	new("UIGradient", { Parent = tag, Rotation = 90, Color = ColorSequence.new(rgb(255, 52, 66), rgb(118, 0, 16)) })
+	local stroke = new("UIStroke", { Parent = tag, Color = rgb(255, 90, 100), Thickness = 1.2, Transparency = .25 })
+	new("TextLabel", {
+		Parent = tag, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "SCRIPT OWNER", Font = Enum.Font.GothamBlack, TextSize = 9,
+		TextColor3 = Color3.new(1, 1, 1), TextStrokeColor3 = rgb(70, 0, 8), TextStrokeTransparency = .35,
+	})
+	local shine = new("Frame", { Parent = tag, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(-20, H / 2), Size = UDim2.new(0, 16, 1.7, 0), Rotation = 20, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = .72, BorderSizePixel = 0 })
+	local drips = {}
+	for i, dx in ipairs({ 8, 26, 47, 70, 92 }) do
+		local stem = new("Frame", { Parent = holder, Position = UDim2.fromOffset(dx, H - 1), Size = UDim2.fromOffset(3, 0), BackgroundColor3 = BLOOD, BorderSizePixel = 0 })
+		mkRound(stem)
+		local head = new("Frame", { Parent = holder, Size = UDim2.fromOffset(6, 6), BackgroundColor3 = BLOOD, BorderSizePixel = 0, Visible = false })
+		mkRound(head)
+		drips[i] = { stem = stem, head = head, x = dx, len = 0, max = 6, hy = 0, v = 0, st = 0, wait = math.random() * 2.5 }
+	end
+	return function(dt, t)
+		local ph = (t * 1.1) % 1
+		local hb = math.exp(-((ph - .12) ^ 2) * 90) + .6 * math.exp(-((ph - .32) ^ 2) * 90)
+		glow.BackgroundTransparency = math.clamp(.9 - .12 * hb, 0, 1)
+		stroke.Transparency = math.clamp(.45 - .3 * hb, 0, 1)
+		shine.Position = UDim2.fromOffset(-20 + math.min((t * .4) % 1.5, 1) * (W + 40), H / 2)
+		for _, d in ipairs(drips) do
+			if d.st == 0 then
+				d.wait -= dt
+				if d.wait <= 0 then d.st, d.len, d.max, d.hy, d.v = 1, 0, 5 + math.random() * 8, 0, 0 end
+			elseif d.st == 1 then
+				d.len += (7 + d.len * 1.4) * dt
+				d.hy = d.len
+				if d.len >= d.max then d.st = 2 end
+			else
+				d.v += 130 * dt
+				d.hy += d.v * dt
+				if d.hy > 16 then d.st, d.wait, d.len, d.hy = 0, .6 + math.random() * 2.4, 0, 0 end
+			end
+			local stemLen = (d.st == 1) and d.len or ((d.st == 2) and math.max(0, d.max - (d.hy - d.max) * 2) or 0)
+			d.stem.Size = UDim2.fromOffset(3, stemLen)
+			d.head.Visible = d.st ~= 0
+			d.head.Position = UDim2.fromOffset(d.x - 1.5, H + d.hy - 3)
+			d.head.BackgroundTransparency = (d.st == 2 and d.hy > 11) and math.min((d.hy - 11) / 5, 1) or 0
+		end
+		return hb
+	end
+end
+
+-- UI -------------------------------------------------------------------------------------------------------------------------
+addSection(page, "Players Using")
+local statusL = addNote(page, "Starting...", 36, "a")
+addToggle(page, "Hide Server", function(on)
+	hidden = on
+	if youRefresh then youRefresh() end
+	task.spawn(function()
+		pcall(call, "POST", "/ping", myPing(on))
+		pcall(poll)
+		polling = false
+	end)
+end)
+local refreshRow = rowFrame(page, 36, true)
+rowLabel(refreshRow, "Refresh list", UDim2.new(1, -24, 1, 0))
+track(refreshRow.MouseButton1Click:Connect(function()
+	task.spawn(function() pcall(poll) polling = false end)
+end))
+addNote(page, "Your name and current server are shared with other DarknessHub users. Hide Server removes you from their list.", 54, "dim")
+addSection(page, "Online")
+local listHolder = new("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+new("UIListLayout", { Parent = listHolder, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+
+local function loadThumb(img, userId)
+	if thumbs[userId] then img.Image = thumbs[userId] return end
+	task.spawn(function()
+		local ok, url = pcall(function() return Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
+		if ok and url then
+			thumbs[userId] = url
+			if img.Parent then img.Image = url end
+		end
+	end)
+end
+local function join(e)
+	if not e or not e.j then return end
+	if e.j == game.JobId then notify("Join", "You are already in this server", "info", 3) return end
+	notify("Join", "Teleporting to " .. tostring(e.d or e.n) .. "...", "info", 3)
+	local ok, err = pcall(function() TeleportService:TeleportToPlaceInstance(e.p, e.j, lp) end)
+	if not ok then notify("Join", "Teleport failed: " .. tostring(err), "error", 4) end
+end
+track(TeleportService.TeleportInitFailed:Connect(function(player, result, msg)
+	if player == lp then notify("Join", "Teleport failed: " .. tostring(msg or result), "error", 4) end
+end))
+
+local function makeRow(key, e, isYou)
+	local owner = isOwner(e.u, e.n)
+	local row = new("Frame", { Parent = listHolder, Size = UDim2.new(1, 0, 0, owner and 76 or 56), BorderSizePixel = 0 })
+	mkCorner(row, 10)
+	paint(row, { BackgroundColor3 = "item" })
+	local rowStroke
+	if owner then
+		rowStroke = new("UIStroke", { Parent = row, Color = BLOOD, Thickness = 1.5, Transparency = .4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	else
+		mkStroke(row, "line", 1)
+	end
+	local av = new("ImageLabel", { Parent = row, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(40, 40), BorderSizePixel = 0 })
+	paint(av, { BackgroundColor3 = "bg" })
+	mkRound(av)
+	if owner then new("UIStroke", { Parent = av, Color = BLOOD, Thickness = 1.8 }) else mkStroke(av, "a", 1.5) end
+	loadThumb(av, e.u)
+	local nameL = new("TextLabel", {
+		Parent = row, Position = UDim2.fromOffset(58, 7), Size = UDim2.new(1, -140, 0, 16), BackgroundTransparency = 1,
+		Text = (e.d ~= "" and e.d or e.n), Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	paint(nameL, { TextColor3 = "text" })
+	local subL = new("TextLabel", {
+		Parent = row, Position = UDim2.fromOffset(58, 23), Size = UDim2.new(1, -140, 0, 14), BackgroundTransparency = 1,
+		Text = "@" .. e.n, Font = Enum.Font.GothamMedium, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	paint(subL, { TextColor3 = "dim" })
+	local r = { frame = row, entry = e, owner = owner }
+	if owner then
+		local tagFn = makeOwnerTag(row, 58, 40)
+		tagFx[key] = function(dt, t)
+			local hb = tagFn(dt, t)
+			rowStroke.Transparency = math.clamp(.55 - .4 * hb, 0, 1)
+		end
+	end
+	if isYou then
+		local pill = new("TextLabel", {
+			Parent = row, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -8, .5, 0), Size = UDim2.fromOffset(74, 24),
+			Font = Enum.Font.GothamBlack, TextSize = 11, BorderSizePixel = 0, Text = "YOU",
+		})
+		mkRound(pill)
+		paint(pill, { BackgroundColor3 = "off" })
+		r.pill = pill
+	else
+		local btn = new("TextButton", {
+			Parent = row, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -8, .5, 0), Size = UDim2.fromOffset(62, 28),
+			Font = Enum.Font.GothamBlack, TextSize = 12, AutoButtonColor = true, BorderSizePixel = 0, Text = "JOIN",
+		})
+		mkCorner(btn, 8)
+		mkGrad(btn, "a", "b", 45)
+		reg(function() btn.TextColor3 = onColor(T.a) end)
+		track(btn.Activated:Connect(function() join(r.entry) end))
+		r.btn = btn
+	end
+	r.nameL, r.subL = nameL, subL
+	return r
+end
+local function destroyRow(key)
+	local r = rows[key]
+	if r then
+		tagFx[key] = nil
+		pcall(function() r.frame:Destroy() end)
+		rows[key] = nil
+	end
+end
+
+-- linha "voce"
+do
+	local me = { u = lp.UserId, n = lp.Name, d = lp.DisplayName, p = game.PlaceId, j = game.JobId }
+	local r = makeRow("you", me, true)
+	r.frame.LayoutOrder = 0
+	rows["you"] = r
+	youRefresh = function()
+		r.pill.Text = hidden and "HIDDEN" or "VISIBLE"
+		r.pill.TextColor3 = hidden and T.dim or T.a
+	end
+	reg(youRefresh)
+end
+
+local function render()
+	local list = {}
+	for _, e in ipairs(current) do
+		if type(e) == "table" and type(e.u) == "number" and e.u ~= lp.UserId and type(e.n) == "string" and type(e.j) == "string" and type(e.p) == "number" then
+			e.d = (type(e.d) == "string") and e.d or e.n
+			list[#list + 1] = e
+		end
+	end
+	table.sort(list, function(a, b)
+		local ao, bo = isOwner(a.u, a.n), isOwner(b.u, b.n)
+		if ao ~= bo then return ao end
+		return a.n:lower() < b.n:lower()
+	end)
+	local keep = { you = true }
+	for i, e in ipairs(list) do
+		keep[e.u] = true
+		local owner = isOwner(e.u, e.n)
+		local r = rows[e.u]
+		if r and r.owner ~= owner then destroyRow(e.u) r = nil end
+		if not r then
+			r = makeRow(e.u, e, false)
+			rows[e.u] = r
+		end
+		r.entry = e
+		r.frame.LayoutOrder = i
+		r.nameL.Text = (e.d ~= "" and e.d or e.n)
+		r.subL.Text = "@" .. e.n
+		if r.btn then r.btn.Text = (e.j == game.JobId) and "HERE" or "JOIN" end
+	end
+	for key in pairs(rows) do
+		if not keep[key] then destroyRow(key) end
+	end
+end
+
+poll = function()
+	if polling then return end
+	polling = true
+	local _, perr = call("POST", "/ping", myPing(hidden))
+	local data, lerr = call("GET", "/list?p=" .. tostring(game.PlaceId))
+	if data and type(data.users) == "table" then
+		current = data.users
+		local n = 0
+		for _, e in ipairs(current) do
+			if type(e) == "table" and e.u ~= lp.UserId then n += 1 end
+		end
+		statusL.Text = string.format("Online: %d other user%s%s", n, (n == 1) and "" or "s", hidden and "  |  you are hidden" or "")
+	else
+		current = {}
+		local why = lerr or perr
+		statusL.Text = (why == "not configured") and "Relay not configured (set CFG.PresenceUrl)" or ("Relay offline: " .. tostring(why))
+	end
+	render()
+	polling = false
+end
+
+task.spawn(function()
+	task.wait(1.5)
+	while alive do
+		pcall(poll)
+		polling = false
+		task.wait(tonumber(CFG.PresencePoll) or 12)
+	end
+end)
+
+local tAcc = 0
+track(RunService.Heartbeat:Connect(function(dt)
+	if not page.Visible or not Window.Visible then return end
+	tAcc += dt
+	for _, f in pairs(tagFx) do f(dt, tAcc) end
+end))
+end
+
+
 -- ABRIR / FECHAR ------------------------------------------------------------------------------------------------------
 local open = false
 local function setOpen(v)
@@ -3138,6 +3702,7 @@ end)
 env.__DarknessHub = function()
 	alive = false
 	robotOn, cellOn, digOn = false, false, false
+	if env.__DarknessLeave then pcall(env.__DarknessLeave) end
 	if autoPackStop then pcall(autoPackStop) end
 	stopDigLoop()
 	pcall(setNoCd, false)
