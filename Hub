@@ -1,4 +1,4 @@
------1 PARTE (cole isto primeiro)-----
+----1 PARTE (cole isto primeiro)-----
 -- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
 -- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
 -- Abrir/fechar: clique na watermark ou RightShift (PC)
@@ -1190,6 +1190,7 @@ FXMAP.aurora = function()
 	end
 end
 -----FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada-----
+
 -----2 PARTE (cole logo abaixo da 1 PARTE)-----
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
@@ -1847,7 +1848,7 @@ end
 -- ABA FARM ------------------------------------------------------------------------------------------------------------
 local farm = createTab("Farm", "⛏")
 addSection(farm, "Automacao")
-addToggle(farm, "Farm Robot", setRobot)
+local robotToggle = addToggle(farm, "Farm Robot", setRobot)
 cellToggle = addToggle(farm, "Coletar Celulas", setCell)
 digToggle = addToggle(farm, "Auto Dig", function(on)
 	digOn = on
@@ -1866,6 +1867,119 @@ digToggle = addToggle(farm, "Auto Dig", function(on)
 	task.spawn(runDesertSequence)
 end)
 
+
+-- AUTO FARM SPEED: procura exclusivamente um Plot cuja propriedade corresponda ao jogador local.
+local autoFarmSpeedOn = false
+local autoFarmSpeedGeneration = 0
+local autoFarmSpeedReturnCFrame
+local autoFarmSpeedToggle
+
+local function ownerMatches(value)
+	if value == nil then return false end
+	local text = tostring(value):lower()
+	return text == tostring(lp.Name):lower()
+		or text == tostring(lp.DisplayName):lower()
+		or text == tostring(lp.UserId)
+end
+
+local function hasLocalPlotOwnership(container)
+	if not container then return false end
+	local keys = { "owner", "ownername", "player", "playername", "userid", "ownerid", "plotowner" }
+	local function checkObject(obj)
+		for _, key in ipairs(keys) do
+			local ok, value = pcall(function() return obj:GetAttribute(key) end)
+			if ok and ownerMatches(value) then return true end
+		end
+		if obj:IsA("ObjectValue") and obj.Value then
+			if obj.Value == lp or ownerMatches(obj.Value.Name) then return true end
+		end
+		if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then
+			if ownerMatches(obj.Value) then return true end
+		end
+		return false
+	end
+	if checkObject(container) then return true end
+	for _, obj in ipairs(container:GetDescendants()) do
+		if checkObject(obj) then return true end
+	end
+	return false
+end
+
+local function findTreadmillSpawn(container)
+	if not container then return nil end
+	local direct = container:FindFirstChild("TreadmillSpawn", true)
+	if direct and direct:IsA("BasePart") then return direct end
+	return nil
+end
+
+local function findOwnedTreadmill()
+	local candidates, seen = {}, {}
+	local function addCandidate(obj)
+		if obj and not seen[obj] then seen[obj] = true; candidates[#candidates + 1] = obj end
+	end
+	-- Caminho principal solicitado: workspace.Map.Plot.Plot3.TreadmillSpawn
+	local map = Workspace:FindFirstChild("Map")
+	local plotFolder = map and map:FindFirstChild("Plot")
+	if plotFolder then
+		for _, child in ipairs(plotFolder:GetChildren()) do addCandidate(child) end
+		addCandidate(plotFolder)
+	end
+	-- Fallback: estruturas chamadas Plots/Plot e plots localizados diretamente no Workspace.
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		local n = obj.Name:lower()
+		if n == "plots" or n == "plot" or n:match("^plot%d+$") then addCandidate(obj) end
+	end
+	for _, candidate in ipairs(candidates) do
+		if hasLocalPlotOwnership(candidate) then
+			local spawn = findTreadmillSpawn(candidate)
+			if spawn then return spawn end
+		end
+	end
+	return nil
+end
+
+local function setAutoFarmSpeed(on)
+	autoFarmSpeedOn = on
+	autoFarmSpeedGeneration += 1
+	local token = autoFarmSpeedGeneration
+	if not on then
+		local h, root = hum(), hrp()
+		if h then
+			h.Jump = true
+			h:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+		if root and autoFarmSpeedReturnCFrame then
+			root.CFrame = autoFarmSpeedReturnCFrame
+		end
+		autoFarmSpeedReturnCFrame = nil
+		return
+	end
+	task.spawn(function()
+		local root = hrp()
+		if not root then
+			notify("Auto Farm Speed", "Personagem ainda nao carregou", "error", 4)
+			if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
+			return
+		end
+		local spawn = findOwnedTreadmill()
+		if not spawn then
+			notify("Auto Farm Speed", "Nao encontrei um TreadmillSpawn de uma base confirmada como sua", "error", 5)
+			if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
+			return
+		end
+		autoFarmSpeedReturnCFrame = root.CFrame
+		root.CFrame = spawn.CFrame + Vector3.new(0, 3, 0)
+		while autoFarmSpeedOn and token == autoFarmSpeedGeneration do
+			task.wait(0.25)
+			-- Se o jogo reposicionar o personagem, mantem o destino da esteira sem procurar outra base.
+			local currentRoot = hrp()
+			if not currentRoot or not spawn.Parent then break end
+		end
+	end)
+end
+
+autoFarmSpeedToggle = addToggle(farm, "Auto Farm Speed", setAutoFarmSpeed)
+
 -- AUTO PACK: Select (All + Area 1..7), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
 local autoPackStop
 do
@@ -1883,14 +1997,31 @@ local AUTO_PACK_PACK_MOVE = "tp"                  -- como chega no pacote no mod
 local AUTO_PACK_ARRIVE = 4                        -- distancia (studs, plano XZ) que conta como chegou
 local AUTO_PACK_AREA_RADIUS = 45                  -- raio de busca de pacotes ao redor do ponto da Area
 local AUTO_PACK_COOLDOWN = 5                      -- segundos antes de repetir o mesmo prompt
--- Pontos das areas (min/max no plano XZ, Y = altura do chao). Area 2 e 3 vieram do seu script anterior.
--- FILL: Area 1, 4, 5, 6, 7 -- fique parado dentro da area e rode no executor:
---   local p = game.Players.LocalPlayer.Character.HumanoidRootPart.Position print(p) -- ou clique no pacote no Dex e use Part.Position
--- depois escreva [N] = { min = Vector3.new(x, y, z), max = Vector3.new(x, y, z) } (min = max serve para um ponto so).
+-- Coordenadas fornecidas para as 7 areas. Cada retangulo e mantido como min/max no plano XZ.
 local AUTO_PACK_AREAS = {
+	[1] = { min = Vector3.new(-28, 3, 469), max = Vector3.new(-17, 3, 505) },
 	[2] = { min = Vector3.new(-25, 3, 603), max = Vector3.new(-19, 3, 635) },
 	[3] = { min = Vector3.new(-34, 3, 801), max = Vector3.new(-24, 3, 839) },
+	[4] = { min = Vector3.new(44, 3, 1041), max = Vector3.new(51, 3, 1083) },
+	[5] = { min = Vector3.new(-31, 3, 1330), max = Vector3.new(-27, 3, 1379) },
+	[6] = { min = Vector3.new(37, 3, 1717), max = Vector3.new(45, 3, 1767) },
+	[7] = { min = Vector3.new(-24, 3, 2209), max = Vector3.new(-15, 3, 2261) },
 }
+-- A ordem visual Area 1..7 e dinamica: Area 1 e a zona mais proxima do jogador.
+local function areaCenter(id)
+	local a = AUTO_PACK_AREAS[id]
+	return Vector3.new((a.min.X + a.max.X) / 2, math.max(a.min.Y, a.max.Y), (a.min.Z + a.max.Z) / 2)
+end
+local function getOrderedAreaIds()
+	local root = hrp()
+	local ids = { 1, 2, 3, 4, 5, 6, 7 }
+	table.sort(ids, function(a, b)
+		if not root then return a < b end
+		return (areaCenter(a) - root.Position).Magnitude < (areaCenter(b) - root.Position).Magnitude
+	end)
+	return ids
+end
+local areaOrder = getOrderedAreaIds()
 local AUTO_PACK_NAMES = { "All", "Area 1", "Area 2", "Area 3", "Area 4", "Area 5", "Area 6", "Area 7" }
 local packCooldown = setmetatable({}, { __mode = "k" })
 
@@ -1901,7 +2032,8 @@ local function autoPackAlive(token)
 	return alive and autoPackOn and token == autoPackGeneration and hrp() ~= nil and hum() ~= nil
 end
 local function areaSpot(n)
-	local area = AUTO_PACK_AREAS[n]
+	local physicalId = areaOrder[tonumber(n)] or tonumber(n)
+	local area = AUTO_PACK_AREAS[physicalId]
 	if not area then return nil end
 	return Vector3.new(
 		rnd(math.min(area.min.X, area.max.X), math.max(area.min.X, area.max.X)),
@@ -1985,7 +2117,43 @@ local function keyWalkTo(destination, token)
 	pcall(function() RunService:UnbindFromRenderStep(BIND) end)
 	return result
 end
+local diblarOn = false
+local function findDiblarDetour(destination)
+	if not diblarOn then return nil end
+	local root = hrp()
+	if not root then return nil end
+	local origin = root.Position
+	local route = Vector3.new(destination.X - origin.X, 0, destination.Z - origin.Z)
+	if route.Magnitude < 2 then return nil end
+	local dir = route.Unit
+	local bestPlayer, bestAlong, bestSide
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= lp and other.Character then
+			local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
+			if otherRoot then
+				local delta = Vector3.new(otherRoot.Position.X - origin.X, 0, otherRoot.Position.Z - origin.Z)
+				local along = delta:Dot(dir)
+				local side = (delta - dir * along).Magnitude
+				if along > 2 and along < math.min(route.Magnitude - 2, 20) and side < 5 then
+					if not bestAlong or along < bestAlong then bestPlayer, bestAlong, bestSide = otherRoot, along, (delta - dir * along) end
+				end
+			end
+		end
+	end
+	if bestPlayer then
+		local sideDir = dir:Cross(Vector3.yAxis)
+		if bestSide and bestSide.Magnitude > 0.1 and bestSide.Unit:Dot(sideDir) < 0 then sideDir = -sideDir end
+		return bestPlayer.Position + sideDir * 8 + Vector3.new(0, 0, 0)
+	end
+	return nil
+end
 local function walkTo(destination, token)
+	if not autoPackAlive(token) then return false end
+	local detour = findDiblarDetour(destination)
+	if detour then
+		local ok = walkAutoPackTo(detour, token)
+		if not ok or not autoPackAlive(token) then return false end
+	end
 	if AUTO_PACK_WALK_MODE == "keys" then
 		local r = keyWalkTo(destination, token)
 		if r ~= "stuck" then return r == true end
@@ -2110,7 +2278,8 @@ local function setAutoPack(on)
 	autoPackGeneration += 1
 	local token = autoPackGeneration
 	if on then
-		if autoPackArea ~= "All" and not AUTO_PACK_AREAS[autoPackArea] then
+		areaOrder = getOrderedAreaIds()
+		if autoPackArea ~= "All" and not areaOrder[tonumber(autoPackArea)] then
 			notify("Auto Pack", "Area " .. tostring(autoPackArea) .. " sem coordenada (AUTO_PACK_AREAS)", "error", 4)
 			autoPackOn = false
 			if autoPackToggle then task.defer(autoPackToggle, false) end
@@ -2166,6 +2335,7 @@ for index, name in ipairs(AUTO_PACK_NAMES) do
 	mkCorner(button, 8)
 	areaButtons[key] = button
 	track(button.Activated:Connect(function()
+		areaOrder = getOrderedAreaIds()
 		autoPackArea = key
 		selectPackLabel.Text = "Select: " .. name
 		refreshAreaButtons()
@@ -2177,7 +2347,7 @@ for index, name in ipairs(AUTO_PACK_NAMES) do
 end
 local areaHint = new("TextLabel", {
 	Parent = selectPackPanel, Position = UDim2.fromOffset(10, 116), Size = UDim2.new(1, -20, 0, 28),
-	BackgroundTransparency = 1, Text = "All: busca em workspace.Map.Pacotes. Area N: TP ate o ponto da area, clica no prompt e volta andando.",
+	BackgroundTransparency = 1, Text = "All: busca o pacote mais proximo. Area 1-7: zonas ordenadas pela proximidade do jogador; Diblar desvia de jogadores no trajeto.",
 	Font = Enum.Font.Gotham, TextSize = 9, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 })
 paint(areaHint, { TextColor3 = "dim" })
@@ -2188,10 +2358,25 @@ track(selectPackRow.Activated:Connect(function()
 	selectPackPanel.Visible = selectPackOpen
 	selectPackArrow.Text = selectPackOpen and "−" or "+"
 end))
+local diblarToggle = addToggle(farm, "Diblar", function(on)
+	diblarOn = on
+	notify("Diblar", on and "Desvios laterais ativados para jogadores no caminho" or "Desvios desativados", "info", 3)
+end)
+resetAutoPack = function()
+	if autoPackToggle then autoPackToggle(false) end
+	autoPackArea = "All"
+	areaOrder = getOrderedAreaIds()
+	selectPackLabel.Text = "Select: All"
+	refreshAreaButtons()
+end
+resetDiblar = function()
+	if diblarToggle then diblarToggle(false) else diblarOn = false end
+end
 end
 
 
 -- ABA SPEED (moderna) ---------------------------------------------------------------------------------------------
+local resetSpeed
 -- Boost com liga/desliga real (volta ao WalkSpeed original ao desligar), medidor segmentado ao vivo, presets,
 -- slider, campo numerico, passos -10/-1/+1/+10 e RESET. Mantem o valor mesmo se o jogo sobrescrever o WalkSpeed.
 local spd = createTab("Speed", "⚡")
@@ -2427,6 +2612,13 @@ do
 			end
 		end
 	end
+	resetSpeed = function()
+		if boostOn then bset(false) end
+		wantedSpeed = baseSpeed
+		if box then box.Text = "" end
+		if slider then slider.set(math.clamp(baseSpeed, 0, MAXV)) end
+		refreshChips()
+	end
 end
 
 -- NO PROMPT COOLDOWN: 4 metodos em camadas; se um falhar, o seguinte cobre ----------------------------------------
@@ -2520,7 +2712,7 @@ local function setNoCd(on)
 		noCd.attrs = {}
 	end
 end
-addToggle(spd, "No Prompt Cooldown", setNoCd)
+local noCdToggle = addToggle(spd, "No Prompt Cooldown", setNoCd)
 local ncNote = new("TextLabel", {
 	Parent = spd, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 11,
 	Text = "Metodos: Hold 0  |  Reativar prompt  |  Atributos cooldown  |  Fallback automatico", TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
@@ -2540,7 +2732,7 @@ local noticeMessages = {
 }
 local noticesEnabled = false
 local noticeIndex = 0
-addToggle(visual, "Rotating Notices (1 min)", function(on)
+local noticesToggle = addToggle(visual, "Rotating Notices (1 min)", function(on)
 	noticesEnabled = on
 	if on then
 		task.spawn(function()
@@ -2596,7 +2788,7 @@ for _, th in ipairs(THEMES) do
 	end))
 end
 
-addToggle(info, "Hide Effect", function(on)
+local hideEffectToggle = addToggle(info, "Hide Effect", function(on)
 	effectsHidden = on
 	FX.Visible = not on
 	if on then
@@ -2608,6 +2800,7 @@ addToggle(info, "Hide Effect", function(on)
 		end
 	end
 end)
+
 
 -- ABRIR / FECHAR ------------------------------------------------------------------------------------------------------
 local open = false
