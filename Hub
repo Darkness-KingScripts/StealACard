@@ -6,18 +6,20 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
+local ReplicatedStorage, GuiService, VIM, ProximityPromptService, Workspace, PathfindingService, lp, isMobile, CFG, env, conns, alive, track, guiParent, cam, calcScale, rgb, THEMES, T, curTheme, regs, spinners, effectSpeed, effectsHidden, buildFx, refreshAll, reg, applyTheme, tr, new, paint, mkCorner, mkRound, mkStroke, mkSpinStroke, mkGrad, tween, isPointer, isMove, esc, clampToScreen, Gui, notify, Watermark, WmFps, WmScale, Window, WScale, FXW, FXH, FX, TabList, HeaderTitle, CloseBtn, PageHolder, fxObjs, fxStep, fxClear, fxNew
+do
 local TweenService = game:GetService("TweenService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CoreGui = game:GetService("CoreGui")
-local GuiService = game:GetService("GuiService")
-local VIM = game:GetService("VirtualInputManager")
-local ProximityPromptService = game:GetService("ProximityPromptService")
-local Workspace = game:GetService("Workspace")
-local PathfindingService = game:GetService("PathfindingService")
-local lp = Players.LocalPlayer
-local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+GuiService = game:GetService("GuiService")
+VIM = game:GetService("VirtualInputManager")
+ProximityPromptService = game:GetService("ProximityPromptService")
+Workspace = game:GetService("Workspace")
+PathfindingService = game:GetService("PathfindingService")
+lp = Players.LocalPlayer
+isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
 
-local CFG = {
+CFG = {
 	RobotFolder   = "RobosEnergia",            -- workspace.RobosEnergia
 	BatName       = "Baseball Bat",
 	RobotOffset   = CFrame.new(0, 0, 4),
@@ -35,15 +37,15 @@ local CFG = {
 	DenjiImage    = "rbxassetid://0",
 }
 
-local env = (getgenv and getgenv()) or _G
+env = (getgenv and getgenv()) or _G
 -- Reexecucao segura: encerra apenas a instancia anterior deste Hub (UI e conexoes proprias).
 -- Nenhum objeto do mapa/jogo e destruido por esta rotina.
 if env.__DarknessHub then pcall(function() env.__DarknessHub() end) end
 
-local conns, alive = {}, true
-local function track(c) conns[#conns + 1] = c return c end
+conns, alive = {}, true
+function track(c) conns[#conns + 1] = c return c end
 
-local function guiParent()
+function guiParent()
 	local ok, h = pcall(function() return gethui and gethui() end)
 	if ok and h then return h end
 	if pcall(function() return CoreGui.Name end) then return CoreGui end
@@ -55,15 +57,15 @@ for _, n in ipairs({ "DarknessHub", "DarknessPainel" }) do
 	if old then pcall(function() old:Destroy() end) end
 end
 
-local function cam() return Workspace.CurrentCamera end
-local function calcScale()
+function cam() return Workspace.CurrentCamera end
+function calcScale()
 	local vp = cam().ViewportSize
 	return math.clamp(math.min(vp.X / 640, vp.Y / 420), 0.6, 1.15)
 end
 
 -- Temas (composicoes animadas independentes, camadas e movimento proprio) ---------------------------------------------------------------
-local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
-local THEMES = {
+function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+THEMES = {
 	{ n = "Chainsaw", fx = "chain",   fxName = "Esteira mecanica, disco e fagulhas", bg = rgb(12, 9, 9),   panel = rgb(26, 16, 14),  item = rgb(40, 25, 21),  a = rgb(255, 96, 20),  b = rgb(215, 25, 45),  text = rgb(252, 242, 230), dim = rgb(176, 142, 125) },
 	{ n = "Void",     fx = "void",    fxName = "Lente gravitacional e detritos orbitais",   bg = rgb(6, 4, 14),   panel = rgb(15, 9, 30),   item = rgb(24, 15, 46),  a = rgb(135, 55, 255), b = rgb(45, 12, 125),  text = rgb(228, 218, 255), dim = rgb(125, 105, 175) },
 	{ n = "Snow",     fx = "snow",    fxName = "Nevasca com flocos e rajadas",         bg = rgb(238, 244, 252), panel = rgb(220, 230, 244), item = rgb(255, 255, 255), a = rgb(90, 150, 230), b = rgb(170, 200, 245), text = rgb(30, 40, 62), dim = rgb(100, 115, 145) },
@@ -83,14 +85,14 @@ local THEMES = {
 	{ n = "Firefly",   fx = "firefly", fxName = "Capim e vaga-lumes organicos",           bg = rgb(5, 11, 9),   panel = rgb(9, 23, 19),   item = rgb(15, 37, 30),  a = rgb(190, 255, 120), b = rgb(255, 214, 90),  text = rgb(240, 255, 232), dim = rgb(122, 162, 136) },
 }
 
-local T, curTheme, regs, spinners = {}, nil, {}, {}
+T, curTheme, regs, spinners = {}, nil, {}, {}
 local effectSpeeds = { Chainsaw = 95, Void = 18, Snow = 12, Ice = 65, Toxic = 110, LGBT = 42, Blood = 82, Sunset = 30, Sakura = 20, Ocean = 38, Gold = 14, Matrix = 125, Aurora = 30, Synthwave = 70, Galaxy = 36, Storm = 100, Firefly = 22 }
-local effectSpeed = 70
-local effectsHidden = false
-local buildFx -- definido junto da camada de efeitos
-local function refreshAll() for _, f in ipairs(regs) do pcall(f) end end
-local function reg(f) regs[#regs + 1] = f pcall(f) end
-local function applyTheme(th)
+effectSpeed = 70
+effectsHidden = false
+ -- definido junto da camada de efeitos
+function refreshAll() for _, f in ipairs(regs) do pcall(f) end end
+function reg(f) regs[#regs + 1] = f pcall(f) end
+function applyTheme(th)
 	curTheme = th
 	effectSpeed = effectSpeeds[th.n] or 70
 	for k, v in pairs(th) do T[k] = v end
@@ -142,7 +144,7 @@ local UI_EN = {
 	["Clique na watermark ou RightShift"] = "Click the watermark or press RightShift",
 	["Em fase de desenvolvimento"] = "Under development",
 }
-local function tr(value)
+function tr(value)
 	if not HUB_ENGLISH or type(value) ~= "string" then return value end
 	if UI_EN[value] then return UI_EN[value] end
 	return value
@@ -150,7 +152,7 @@ end
 
 -- Helpers de UI -----------------------------------------------------------------------------------------------
 local lo = 0
-local function new(cls, props, kids)
+function new(cls, props, kids)
 	local o = Instance.new(cls)
 	if o:IsA("GuiObject") then lo += 1 o.LayoutOrder = lo end
 	for k, v in pairs(props or {}) do
@@ -160,17 +162,17 @@ local function new(cls, props, kids)
 	for _, k in ipairs(kids or {}) do k.Parent = o end
 	return o
 end
-local function paint(o, map)
+function paint(o, map)
 	reg(function() for p, k in pairs(map) do o[p] = T[k] end end)
 end
-local function mkCorner(parent, r) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(0, r) }) end
-local function mkRound(parent) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(1, 0) }) end
-local function mkStroke(parent, role, th)
+function mkCorner(parent, r) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(0, r) }) end
+function mkRound(parent) return new("UICorner", { Parent = parent, CornerRadius = UDim.new(1, 0) }) end
+function mkStroke(parent, role, th)
 	local s = new("UIStroke", { Parent = parent, Thickness = th or 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	paint(s, { Color = role })
 	return s
 end
-local function mkSpinStroke(parent, th)
+function mkSpinStroke(parent, th)
 	local s = new("UIStroke", { Parent = parent, Thickness = th, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	local g = new("UIGradient", { Parent = s })
 	reg(function()
@@ -179,7 +181,7 @@ local function mkSpinStroke(parent, th)
 	spinners[#spinners + 1] = g
 	return s
 end
-local function mkGrad(parent, k1, k2, rot)
+function mkGrad(parent, k1, k2, rot)
 	local g = new("UIGradient", { Parent = parent, Rotation = rot or 0 })
 	reg(function() g.Color = ColorSequence.new(T[k1], T[k2]) end)
 	return g
@@ -189,14 +191,14 @@ local function mkSpinGrad(parent)
 	spinners[#spinners + 1] = g
 	return g
 end
-local function tween(o, t, props, style, dir)
+function tween(o, t, props, style, dir)
 	TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
 end
-local function isPointer(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-local function isMove(i) return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch end
-local function esc(s) return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
+function isPointer(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+function isMove(i) return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch end
+function esc(s) return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
 
-local function clampToScreen(obj)
+function clampToScreen(obj)
 	local vp = cam().ViewportSize
 	local ap, as = obj.AbsolutePosition, obj.AbsoluteSize
 	if as.X <= 0 then return end
@@ -248,13 +250,13 @@ local function makeDraggable(handle, target, onClick, clamp)
 end
 
 -- GUI raiz ----------------------------------------------------------------------------------------------------
-local Gui = new("ScreenGui", {
+Gui = new("ScreenGui", {
 	Name = "DarknessHub", ResetOnSpawn = false, IgnoreGuiInset = true,
 	DisplayOrder = 999999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 })
 
 -- NOTIFICACOES (estilo do .lua) ---------------------------------------------------------------------------------
-local notify
+
 do
 	local TXT, SUB, OFF = rgb(246, 239, 232), rgb(165, 150, 142), rgb(60, 49, 50)
 	local holder = new("Frame", {
@@ -375,7 +377,7 @@ do
 end
 
 -- WATERMARK: clique abre/fecha o hub; so o icone de 4 setas arrasta -----------------------------------------------
-local Watermark = new("TextButton", {
+Watermark = new("TextButton", {
 	Parent = Gui, Name = "Watermark", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
 	Size = UDim2.new(0, 0, 0, 40), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.1,
 	BorderSizePixel = 0, Text = "", AutoButtonColor = false, Active = true,
@@ -410,7 +412,7 @@ local WmTitle = new("TextLabel", {
 	Text = "DarknessHub", Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1),
 })
 mkSpinGrad(WmTitle)
-local WmFps = new("TextLabel", {
+WmFps = new("TextLabel", {
 	Parent = Watermark, LayoutOrder = 3, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
 	Text = "FPS 60", Font = Enum.Font.GothamMedium, TextSize = 12,
 })
@@ -437,22 +439,22 @@ end
 local hubDot = new("Frame", { Parent = WmHandle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0 })
 mkRound(hubDot)
 paint(hubDot, { BackgroundColor3 = "text" })
-local WmScale = new("UIScale", { Parent = Watermark, Scale = math.clamp(calcScale(), 0.75, 1) })
+WmScale = new("UIScale", { Parent = Watermark, Scale = math.clamp(calcScale(), 0.75, 1) })
 makeDraggable(WmHandle, Watermark, nil, true)
 
 -- JANELA PRINCIPAL (estilo do .lua) ----------------------------------------------------------------------------
-local Window = new("Frame", {
+Window = new("Frame", {
 	Parent = Gui, Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.53),
 	Size = UDim2.fromOffset(560, 380), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Active = true, Visible = false,
 })
 mkCorner(Window, 10)
 mkGrad(Window, "panel", "bg", 90)
 mkSpinStroke(Window, 1.8)
-local WScale = new("UIScale", { Parent = Window, Scale = calcScale() })
+WScale = new("UIScale", { Parent = Window, Scale = calcScale() })
 
 -- camada de efeitos (atras do conteudo, so na area de conteudo)
-local FXW, FXH = 402, 380
-local FX = new("Frame", {
+FXW, FXH = 402, 380
+FX = new("Frame", {
 	Parent = Window, Name = "FX", Position = UDim2.fromOffset(148, 0), Size = UDim2.fromOffset(FXW, FXH),
 	BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 0,
 })
@@ -477,7 +479,7 @@ local LogoSub = new("TextLabel", {
 })
 paint(LogoSub, { TextColor3 = "dim" })
 
-local TabList = new("ScrollingFrame", {
+TabList = new("ScrollingFrame", {
 	Parent = Side, Position = UDim2.new(0, 8, 0, 62), Size = UDim2.new(1, -16, 1, -96), BackgroundTransparency = 1, BorderSizePixel = 0,
 	ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 })
@@ -491,7 +493,7 @@ paint(SideFoot, { TextColor3 = "dim" })
 
 local Content = new("Frame", { Parent = Window, Position = UDim2.new(0, 148, 0, 0), Size = UDim2.new(1, -158, 1, 0), BackgroundTransparency = 1 })
 local Header = new("Frame", { Parent = Content, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, Active = true })
-local HeaderTitle = new("TextLabel", {
+HeaderTitle = new("TextLabel", {
 	Parent = Header, Size = UDim2.new(1, -40, 0, 36), BackgroundTransparency = 1, Text = "FARM", Font = Enum.Font.GothamBlack,
 	TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left,
 })
@@ -499,7 +501,7 @@ paint(HeaderTitle, { TextColor3 = "text" })
 local underline = new("Frame", { Parent = Header, Position = UDim2.fromOffset(0, 38), Size = UDim2.fromOffset(34, 3), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
 mkCorner(underline, 2)
 mkGrad(underline, "a", "b", 0)
-local CloseBtn = new("TextButton", {
+CloseBtn = new("TextButton", {
 	Parent = Header, Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -28, 0, 4),
 	Text = "X", Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = false,
 })
@@ -507,23 +509,24 @@ mkCorner(CloseBtn, 7)
 paint(CloseBtn, { BackgroundColor3 = "item", TextColor3 = "text" })
 CloseBtn.MouseEnter:Connect(function() tween(CloseBtn, 0.12, { BackgroundColor3 = T.b }) end)
 CloseBtn.MouseLeave:Connect(function() tween(CloseBtn, 0.12, { BackgroundColor3 = T.item }) end)
-local PageHolder = new("Frame", { Parent = Content, Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 1, -70), BackgroundTransparency = 1 })
+PageHolder = new("Frame", { Parent = Content, Position = UDim2.new(0, 0, 0, 54), Size = UDim2.new(1, 0, 1, -70), BackgroundTransparency = 1 })
 
 makeDraggable(Header, Window, nil, "center")
 makeDraggable(Logo, Window, nil, "center")
 
 -- EFEITOS POR TEMA ------------------------------------------------------------------------------------------------
-local fxObjs, fxStep = {}, nil
-local function fxClear()
+fxObjs, fxStep = {}, nil
+function fxClear()
 	for _, o in ipairs(fxObjs) do pcall(function() o:Destroy() end) end
 	fxObjs, fxStep = {}, nil
 end
-local function fxNew(cls, props)
+function fxNew(cls, props)
 	props.Parent = FX
 	if props.BorderSizePixel == nil and cls == "Frame" then props.BorderSizePixel = 0 end
 	local o = new(cls, props)
 	fxObjs[#fxObjs + 1] = o
 	return o
+end
 end
 local function dot(size, color, tr)
 	local o = fxNew("Frame", { Size = UDim2.fromOffset(size, size), BackgroundColor3 = color, BackgroundTransparency = tr or 0 })
@@ -1241,8 +1244,7 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
--- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
--- ===== PARTE 2 =====
+-- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====-- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
@@ -1507,8 +1509,10 @@ buildFx = function(th)
 end
 
 -- ABAS + COMPONENTES (estilo do .lua) -----------------------------------------------------------------------------
+local selectTab, createTab, rowFrame, rowLabel, addSection, addNote, addToggle, addSlider, hrp, hum, waitPath, robotOn, returnCF, setRobot, cellOn, cellCache, cellStamp, cellToggle, setCell
+do
 local Tabs, curTab = {}, nil
-local function selectTab(name)
+function selectTab(name)
 	curTab = name
 	for n, t in pairs(Tabs) do
 		local on = n == name
@@ -1520,7 +1524,7 @@ local function selectTab(name)
 	refreshAll()
 end
 
-local function createTab(name, icon)
+function createTab(name, icon)
 	local btn = new("TextButton", {
 		Parent = TabList, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
 	})
@@ -1550,7 +1554,7 @@ local function createTab(name, icon)
 	return page
 end
 
-local function rowFrame(page, height, interactive)
+function rowFrame(page, height, interactive)
 	local r = new(interactive and "TextButton" or "Frame", { Parent = page, Size = UDim2.new(1, 0, 0, height or 38), BorderSizePixel = 0 })
 	mkCorner(r, 8)
 	paint(r, { BackgroundColor3 = "item" })
@@ -1563,7 +1567,7 @@ local function rowFrame(page, height, interactive)
 	return r
 end
 
-local function rowLabel(parent, text, size, role)
+function rowLabel(parent, text, size, role)
 	local l = new("TextLabel", {
 		Parent = parent, Size = size or UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
 		Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1572,7 +1576,7 @@ local function rowLabel(parent, text, size, role)
 	return l
 end
 
-local function addSection(page, text)
+function addSection(page, text)
 	local l = new("TextLabel", {
 		Parent = page, Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1,
 		Text = string.upper(text), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
@@ -1580,7 +1584,7 @@ local function addSection(page, text)
 	paint(l, { TextColor3 = "a" })
 end
 
-local function addNote(page, text, height, role)
+function addNote(page, text, height, role)
 	local row = rowFrame(page, height or 40)
 	mkStroke(row, "line", 1)
 	local l = new("TextLabel", {
@@ -1592,7 +1596,7 @@ local function addNote(page, text, height, role)
 end
 
 -- toggle: notifica "Ativado/Desativado" no padrao do .lua
-local function addToggle(page, text, cb)
+function addToggle(page, text, cb)
 	local row = rowFrame(page, 40, true)
 	rowLabel(row, text)
 	local sw = new("Frame", { Parent = row, Size = UDim2.fromOffset(40, 20), Position = UDim2.new(1, -52, 0.5, -10), BorderSizePixel = 0 })
@@ -1612,7 +1616,7 @@ local function addToggle(page, text, cb)
 	return set
 end
 
-local function addSlider(page, text, min, max, default, cb)
+function addSlider(page, text, min, max, default, cb)
 	local row = rowFrame(page, 52)
 	rowLabel(row, text, UDim2.new(1, -90, 0, 28))
 	local valL = new("TextLabel", {
@@ -1666,13 +1670,13 @@ end
 
 -- Helpers de personagem ---------------------------------------------------------------------------------------------
 local function char() return lp.Character end
-local function hrp() local c = char() return c and c:FindFirstChild("HumanoidRootPart") end
-local function hum() local c = char() return c and c:FindFirstChildOfClass("Humanoid") end
+function hrp() local c = char() return c and c:FindFirstChild("HumanoidRootPart") end
+function hum() local c = char() return c and c:FindFirstChildOfClass("Humanoid") end
 local function pivotOf(o)
 	if o:IsA("Model") then return o:GetPivot() end
 	if o:IsA("BasePart") then return o.CFrame end
 end
-local function waitPath(root, names, timeout)
+function waitPath(root, names, timeout)
 	local o = root
 	for _, n in ipairs(names) do
 		if not o then return nil end
@@ -1713,7 +1717,7 @@ local function simulateTap()
 end
 
 -- Farm Robot ------------------------------------------------------------------------------------------------------------
-local robotOn, returnCF = false, nil
+robotOn, returnCF = false, nil
 local function getBat()
 	local c = char()
 	return (c and c:FindFirstChild(CFG.BatName)) or lp.Backpack:FindFirstChild(CFG.BatName)
@@ -1748,7 +1752,7 @@ local function robotLoop()
 	end
 end
 
-local function setRobot(on)
+function setRobot(on)
 	robotOn = on
 	if on then
 		local r = hrp()
@@ -1763,7 +1767,7 @@ local function setRobot(on)
 end
 
 -- Coleta de celulas -----------------------------------------------------------------------------------------------------
-local cellOn, cellCache, cellStamp = false, {}, 0
+cellOn, cellCache, cellStamp = false, {}, 0
 local function matchesCell(n)
 	n = n:lower()
 	for _, p in ipairs(CFG.CellPatterns) do if n:find(p, 1, true) then return true end end
@@ -1777,7 +1781,7 @@ local function refreshCells()
 		end
 	end
 end
-local cellToggle
+
 local function cellLoop()
 	local remote = waitPath(ReplicatedStorage, { "Remotes", "Game", "ColetarCelula" }, 5)
 	if not remote then
@@ -1809,12 +1813,13 @@ local function cellLoop()
 		task.wait(CFG.CellInterval)
 	end
 end
-local function setCell(on)
+function setCell(on)
 	cellOn = on
 	if on then task.spawn(cellLoop) end
 end
 
 -- Auto Dig: um clique a cada 0.5 segundo; a viagem ate 3071,-1798,1942 acontece UMA vez --------------------------
+end
 local digOn, digConn, desertBusy = false, nil, false
 local digToggle
 
@@ -1913,10 +1918,12 @@ end)
 
 
 -- AUTO FARM SPEED: escolhe a esteira dentro da regiao informada que fica mais proxima do spawn do jogador.
+local autoFarmSpeedToggle
+do
 local autoFarmSpeedOn = false
 local autoFarmSpeedGeneration = 0
 local autoFarmSpeedReturnCFrame
-local autoFarmSpeedToggle
+
 local autoFarmSpeedSpawnPosition = (lp.RespawnLocation and lp.RespawnLocation:IsA("BasePart")) and lp.RespawnLocation.Position or (hrp() and hrp().Position)
 
 local function getPlayerSpawnPosition()
@@ -1996,6 +2003,7 @@ end
 autoFarmSpeedToggle = addToggle(farm, "Auto Farm Speed", setAutoFarmSpeed)
 
 -- AUTO PACK: Select (All + Area 1..7), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
+end
 local autoPackStop
 do
 local autoPackOn, autoPackBusy = false, false
@@ -2541,7 +2549,7 @@ track(stopRarityButton.Activated:Connect(function()
 	if not autoPackOn and autoPackToggle then autoPackToggle(true) end
 	notify("Rarity", "ManualDrop executado; procurando pacote prioritario", "info", 4)
 end))
-resetAutoPack = function()
+local resetAutoPack = function()
 	if autoPackToggle then autoPackToggle(false) end
 	autoPackAllAreas = true
 	table.clear(autoPackAreasSelected)
@@ -2549,7 +2557,7 @@ resetAutoPack = function()
 	areaOrder = getOrderedAreaIds()
 	refreshAreaButtons()
 end
-resetDiblar = function()
+local resetDiblar = function()
 	if diblarToggle then diblarToggle(false) else diblarOn = false end
 end
 end
