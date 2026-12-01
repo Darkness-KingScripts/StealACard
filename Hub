@@ -1,4 +1,5 @@
--- DarknessHub | Steal a Card (temas realistas v2 + Auto Pack com Select Area 1-7/All)
+-----1 PARTE (cole isto primeiro)-----
+-- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
 -- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
 -- Abrir/fechar: clique na watermark ou RightShift (PC)
 
@@ -496,6 +497,8 @@ local function fxLine(x1, y1, x2, y2, color, thick, tr)
 	return o
 end
 
+local ambientFx
+do
 -- EFEITOS REALISTAS (v2): profundidade em camadas, fisica simples (gravidade, vento, kepler), halos suaves,
 -- brilho que reage a luz (relampago, varredura de luz, reflexo) e piscadas organicas. Todos usam T.* do tema.
 local function cl(v) return math.clamp(v, 0, 1) end
@@ -556,8 +559,10 @@ FXMAP.chain = function()
 		new("Frame", { Parent = saw, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(38 + math.cos(a) * 38, 38 + math.sin(a) * 38), Size = UDim2.fromOffset(8, 8), Rotation = math.deg(a) + 45, BackgroundColor3 = T.text, BorderSizePixel = 0 })
 	end
 	for i = 1, 18 do sparks[i] = { o = streak(6, 1.6, (i % 3 == 0) and T.text or T.a), x = 0, y = 0, vx = 0, vy = 0, life = 0 } end
+	local strobe = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.a, BackgroundTransparency = .96 })
 	return function(dt, t)
 		local off = (t * effectSpeed * .24) % 20
+		strobe.BackgroundTransparency = cl(.95 - .05 * math.max(0, math.noise(t * 12, 4) * 2))
 		for i, o in ipairs(belt) do
 			local x = ((i - 1) * 20 + off) % (FXW + 20) - 10
 			at(o, x, FXH - 13 + math.sin(x * .018) * 4)
@@ -738,6 +743,9 @@ FXMAP.toxic = function()
 		pool[i] = fxNew("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.fromOffset((i - .5) * FXW / N, FXH), Size = UDim2.fromOffset(FXW / N + 2, 24), BackgroundColor3 = (i % 2 == 0) and T.a or T.b, BackgroundTransparency = .55 })
 	end
 	local glow, glowL = orb(40, T.a, .9, { 6, 3.4, 1 }); at(glow, FXW * .5, FXH - 10)
+	local hz = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(FXW * .5, FXH * .38), Size = UDim2.fromOffset(150, 150), BackgroundTransparency = 1 })
+	mkRound(hz)
+	local hzStroke = fxStroke(hz, T.a, 3, .88)
 	for i = 1, 20 do
 		local s = rnd(7, 19)
 		local o = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(s, s), BackgroundTransparency = .86, BackgroundColor3 = (i % 2 == 0) and T.a or T.b })
@@ -752,6 +760,8 @@ FXMAP.toxic = function()
 			p.Size = UDim2.fromOffset(FXW / N + 2, h)
 		end
 		glowL[3].BackgroundTransparency = cl(.88 - .06 * math.sin(t * 1.4))
+		hzStroke.Transparency = cl(.9 - .06 * math.sin(t * 1.4))
+		hz.Size = UDim2.fromOffset(150 + math.sin(t * .7) * 8, 150 + math.sin(t * .7) * 8)
 		for _, v in ipairs(vapor) do
 			v.life += dt * .12; v.y -= v.sp * dt
 			if v.life > 1 then v.life = 0; v.y = FXH + 10; v.x = rnd(0, FXW) end
@@ -780,6 +790,12 @@ end
 FXMAP.rainbow = function()
 	local ribbons, stars = {}, {}
 	local R, SEG = 6, 18
+	local shafts = {}
+	for i = 1, 3 do
+		local o = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(FXW * (.2 + i * .25), FXH * .45), Size = UDim2.fromOffset(40, FXH + 80), Rotation = 20, BackgroundColor3 = Color3.fromHSV(i / 3, .5, 1), BackgroundTransparency = .5 })
+		fxGrad(o, Color3.new(1, 1, 1), Color3.new(1, 1, 1), 0, NS({ NK(0, 1), NK(.5, .9), NK(1, 1) }))
+		shafts[i] = { o = o, p = rnd(0, 6.28) }
+	end
 	for r = 1, R do
 		local segs = {}
 		for i = 1, SEG do
@@ -790,6 +806,7 @@ FXMAP.rainbow = function()
 	end
 	for i = 1, 26 do stars[i] = { o = dot(2, T.text, 1), x = rnd(0, FXW), y = rnd(0, FXH), p = rnd(0, 6.28) } end
 	return function(dt, t)
+		for i, s in ipairs(shafts) do at(s.o, FXW * (.2 + i * .25) + math.sin(t * .2 + s.p) * 30, FXH * .45); s.o.BackgroundColor3 = Color3.fromHSV((i / 3 + t * .03) % 1, .5, 1) end
 		for r, rb in ipairs(ribbons) do
 			for i, o in ipairs(rb.segs) do
 				local x = (i - .5) * FXW / SEG
@@ -823,6 +840,7 @@ FXMAP.blood = function()
 	end
 	for i = 1, 16 do splash[i] = { o = dot(rnd(2, 4), T.a, 1), x = 0, y = 0, vx = 0, vy = 0, life = 0 } end
 	local poolH = 8
+	local beat = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.a, BackgroundTransparency = 1 })
 	local function burst(x)
 		local n = 0
 		for _, q in ipairs(splash) do
@@ -834,6 +852,7 @@ FXMAP.blood = function()
 	end
 	return function(dt, t)
 		local pulse = math.max(0, math.sin(t * 3.2)) ^ 8 + .6 * math.max(0, math.sin(t * 3.2 - .9)) ^ 8
+		beat.BackgroundTransparency = cl(.96 - .07 * pulse)
 		for _, v in ipairs(veins) do v.BackgroundTransparency = cl(.78 - .5 * pulse) end
 		poolH = math.max(8, poolH - dt * .6)
 		pool.Size = UDim2.fromOffset(FXW + 20, poolH + math.sin(t * 1.5) * 1.5)
@@ -876,6 +895,12 @@ FXMAP.sunset = function()
 	local sky = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.bg, BackgroundTransparency = .72 })
 	fxGrad(sky, T.a, T.b, 90)
 	local sun, sunL = orb(96, rgb(255, 224, 150), .02, { 2.6, 1.7, 1 }); at(sun, FXW * .5, horizon - 30)
+	local godrays = {}
+	for i = 1, 6 do
+		local o = fxNew("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.fromOffset(FXW * .5, horizon - 30), Size = UDim2.fromOffset(26 + i * 4, FXH), Rotation = -75 + i * 25, BackgroundColor3 = T.a, BackgroundTransparency = .5 })
+		fxGrad(o, T.a, T.b, 90, NS({ NK(0, 1), NK(1, .86) }))
+		godrays[i] = { o = o, p = rnd(0, 6.28), r = -75 + i * 25 }
+	end
 	local refl = {}
 	for i = 1, 8 do refl[i] = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(FXW * .5, horizon + 6 + i * 9), Size = UDim2.fromOffset(80 - i * 6, 2), BackgroundColor3 = T.a, BackgroundTransparency = .4 }) end
 	local hills = {}
@@ -905,6 +930,7 @@ FXMAP.sunset = function()
 	for i = 1, 4 do flares[i] = dot(rnd(6, 16), T.a, .9) end
 	return function(dt, t)
 		at(sun, FXW * .5, horizon - 30 + math.sin(t * .35) * 3)
+		for _, g in ipairs(godrays) do g.o.Rotation = g.r + math.sin(t * .2 + g.p) * 4; g.o.BackgroundTransparency = cl(.45 + .2 * math.sin(t * .5 + g.p)) end
 		sunL[3].BackgroundTransparency = cl(.04 + .04 * math.sin(t * .7))
 		for i, r in ipairs(refl) do
 			at(r, FXW * .5 + math.sin(t * 1.5 + i * 1.7) * (3 + i), horizon + 6 + i * 9)
@@ -1052,6 +1078,8 @@ end
 -- GOLD: moedas girando em 3D com relevo e brilho especular, empilhadas no chao, varredura de luz e cintilacoes
 FXMAP.gold = function()
 	local coins, glints, pile = {}, {}, {}
+	local gloss = fxNew("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.text, BackgroundTransparency = .9 })
+	fxGrad(gloss, T.text, T.a, 45, NS({ NK(0, .8), NK(.5, 1), NK(1, .85) }))
 	for i = 1, 10 do
 		local o = fxNew("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.fromOffset(rnd(10, FXW - 10), FXH - rnd(0, 12)), Size = UDim2.fromOffset(rnd(22, 30), 8), BackgroundColor3 = T.b })
 		mkRound(o); fxStroke(o, T.bg, 1.2, .3); fxGrad(o, T.text, T.a, 90)
@@ -1108,8 +1136,12 @@ FXMAP.matrix = function()
 	end
 	for i = 1, 32 do scan[i] = fxNew("Frame", { Position = UDim2.fromOffset(0, i * 12), Size = UDim2.fromOffset(FXW, 1), BackgroundColor3 = T.bg, BackgroundTransparency = .78 }) end
 	local acc = 0
+	local glitch = fxNew("Frame", { Size = UDim2.fromOffset(FXW, 8), BackgroundColor3 = T.a, BackgroundTransparency = 1 })
+	local gt = rnd(2, 5)
 	return function(dt, t)
 		acc += dt
+		gt -= dt
+		if gt <= 0 then gt = rnd(2, 6); glitch.Position = UDim2.fromOffset(0, rnd(0, FXH)); glitch.Size = UDim2.fromOffset(FXW, rnd(4, 18)); glitch.BackgroundTransparency = .86 else glitch.BackgroundTransparency = cl(glitch.BackgroundTransparency + dt * .5) end
 		local reroll = acc > .1
 		if reroll then acc = 0 end
 		for _, c in ipairs(cols) do
@@ -1157,7 +1189,8 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
-
+-----FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada-----
+-----2 PARTE (cole logo abaixo da 1 PARTE)-----
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
@@ -1177,6 +1210,7 @@ FXMAP.synth = function()
 	local glow = fxNew("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.fromOffset(0, horizon), Size = UDim2.fromOffset(FXW, 3), BackgroundColor3 = T.a })
 	fxGrad(glow, T.a, T.b, 0)
 	local halo = fxNew("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.fromOffset(0, horizon), Size = UDim2.fromOffset(FXW, 22), BackgroundColor3 = T.a, BackgroundTransparency = .86 })
+	for i = 1, 27 do fxNew("Frame", { Position = UDim2.fromOffset(0, i * 14), Size = UDim2.fromOffset(FXW, 1), BackgroundColor3 = T.bg, BackgroundTransparency = .82 }) end
 	return function(dt, t)
 		for i, r in ipairs(rows) do
 			local k = (t * .26 + i / #rows) % 1
@@ -1385,6 +1419,24 @@ FXMAP.firefly = function()
 	end
 end
 
+-- AMBIENTE (todos os temas): vinheta suave nas bordas, luz difusa nos cantos e reflexo de vidro diagonal
+ambientFx = function()
+	local function edge(pos, size, rot)
+		local o = fxNew("Frame", { Position = pos, Size = size, BackgroundColor3 = T.bg })
+		fxGrad(o, T.bg, T.bg, rot, NS({ NK(0, .55), NK(1, 1) }))
+	end
+	edge(UDim2.fromOffset(0, 0), UDim2.fromOffset(FXW, 46), 90)
+	edge(UDim2.fromOffset(0, FXH - 46), UDim2.fromOffset(FXW, 46), 270)
+	edge(UDim2.fromOffset(0, 0), UDim2.fromOffset(40, FXH), 0)
+	edge(UDim2.fromOffset(FXW - 40, 0), UDim2.fromOffset(40, FXH), 180)
+	local g1 = orb(20, T.a, .92, { 9, 5, 1 }); at(g1, FXW * .92, 10)
+	local g2 = orb(20, T.b, .92, { 9, 5, 1 }); at(g2, FXW * .05, FXH * .95)
+	local sheen = fxNew("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(FXW * .3, FXH * .2), Size = UDim2.fromOffset(60, FXH * 1.4), Rotation = 28, BackgroundColor3 = T.text, BackgroundTransparency = .97 })
+	fxGrad(sheen, T.text, T.text, 0, NS({ NK(0, 1), NK(.5, .6), NK(1, 1) }))
+end
+end
+
+
 buildFx = function(th)
 	fxClear()
 	local maker = FXMAP[th.fx]
@@ -1392,6 +1444,7 @@ buildFx = function(th)
 		local ok, step = pcall(maker)
 		if ok and type(step) == "function" then
 			fxStep = step
+			if ambientFx then pcall(ambientFx) end
 		else
 			warn("DarknessHub: falha ao montar efeito do tema " .. tostring(th.n))
 			fxStep = function() end
@@ -1814,8 +1867,15 @@ digToggle = addToggle(farm, "Auto Dig", function(on)
 end)
 
 -- AUTO PACK: Select (All + Area 1..7), TP ate o ponto, clique de PC (tecla do prompt) e volta andando por teclas ------------
+local autoPackStop
+do
 local autoPackOn, autoPackArea, autoPackBusy = false, "All", false
 local autoPackGeneration = 0
+autoPackStop = function()
+	autoPackOn = false
+	autoPackGeneration += 1
+	pcall(function() RunService:UnbindFromRenderStep("DarknessPackAim") end)
+end
 local autoPackToggle -- preenchido pelo addToggle abaixo
 local AUTO_PACK_RETURN = Vector3.new(4, 3, 407)   -- destino fixo: depois do clique ele anda sozinho ate aqui
 local AUTO_PACK_WALK_MODE = "keys"                -- "keys" = simula W/Espaco + camera; "path" = Humanoid + Pathfinding
@@ -2128,6 +2188,8 @@ track(selectPackRow.Activated:Connect(function()
 	selectPackPanel.Visible = selectPackOpen
 	selectPackArrow.Text = selectPackOpen and "−" or "+"
 end))
+end
+
 
 -- ABA SPEED (moderna) ---------------------------------------------------------------------------------------------
 -- Boost com liga/desliga real (volta ao WalkSpeed original ao desligar), medidor segmentado ao vivo, presets,
@@ -2684,10 +2746,11 @@ end)
 
 env.__DarknessHub = function()
 	alive = false
-	robotOn, cellOn, digOn, autoPackOn = false, false, false, false
-	autoPackGeneration += 1
+	robotOn, cellOn, digOn = false, false, false
+	if autoPackStop then pcall(autoPackStop) end
 	stopDigLoop()
 	pcall(setNoCd, false)
 	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 	pcall(function() Gui:Destroy() end)
 end
+-----FIM DA 2 PARTE-----
