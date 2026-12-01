@@ -1,8 +1,3 @@
------1 PARTE (cole isto primeiro)-----
--- DarknessHub | Steal a Card (temas realistas v3 + Auto Pack com Select Area 1-7/All)
--- Interface: DarknessHub.lua (watermark, janela, notificacoes, welcome) | Abas: DarknessHub_Updated.txt
--- Abrir/fechar: clique na watermark ou RightShift (PC)
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -36,6 +31,8 @@ local CFG = {
 }
 
 local env = (getgenv and getgenv()) or _G
+-- Reexecucao segura: encerra apenas a instancia anterior deste Hub (UI e conexoes proprias).
+-- Nenhum objeto do mapa/jogo e destruido por esta rotina.
 if env.__DarknessHub then pcall(function() env.__DarknessHub() end) end
 
 local conns, alive = {}, true
@@ -100,12 +97,60 @@ local function applyTheme(th)
 end
 applyTheme(THEMES[1])
 
+-- IDIOMA AUTOMATICO: acompanha o idioma definido pelo cliente Roblox.
+local LocalizationService = game:GetService("LocalizationService")
+local function getRobloxLocale()
+	local ok, locale = pcall(function() return LocalizationService.RobloxLocaleId end)
+	if ok and type(locale) == "string" and locale ~= "" then return locale:lower() end
+	local okPlayer, playerLocale = pcall(function() return lp.LocaleId end)
+	if okPlayer and type(playerLocale) == "string" then return playerLocale:lower() end
+	return "en-us"
+end
+local ROBLOX_LOCALE = getRobloxLocale()
+local HUB_ENGLISH = ROBLOX_LOCALE:sub(1, 2) == "en"
+local UI_EN = {
+	["Farm"] = "Farm", ["Speed"] = "Speed", ["Info"] = "Info",
+	["Alvo: "] = "Target: ", ["Base: "] = "Base: ",
+	["Automacao"] = "Automation", ["Creditos"] = "Credits",
+	["Coletar Celulas"] = "Collect Cells", ["Ativar Speed"] = "Enable Speed",
+	["Priorizar Rarity"] = "Prioritize Rarity", ["Diblar"] = "Dodge Players",
+	["AUTO PACK / MULTI AREA"] = "AUTO PACK / MULTI AREA",
+	["Selecione varias areas: o ciclo passa por cada uma e repete. All procura o pacote mais proximo."] = "Select multiple areas: the cycle visits each one and repeats. All searches for the nearest pack.",
+	["Metodos: Hold 0  |  Reativar prompt  |  Atributos cooldown  |  Fallback automatico"] = "Methods: Hold 0 | Reactivate prompt | Cooldown attributes | Automatic fallback",
+	["Ativado"] = "Enabled", ["Desativado"] = "Disabled",
+	["Personagem ainda nao carregou"] = "Character has not loaded yet",
+	["Nenhuma TreadmillSpawn encontrada entre X=-198..213 e Z=348..363"] = "No TreadmillSpawn found in the search area",
+	["Remote ColetarCelula nao encontrado"] = "ColetarCelula remote not found",
+	["Remote MapaDeserto nao encontrado"] = "MapaDeserto remote not found",
+	["Remote Escavacao nao encontrado"] = "Escavacao remote not found",
+	["workspace.Map.Pacotes nao encontrado"] = "workspace.Map.Pacotes was not found",
+	["Desvios laterais ativados para jogadores no caminho"] = "Side-step avoidance for players enabled",
+	["Desvios desativados"] = "Avoidance disabled",
+	["Anuncios selecionados serao priorizados"] = "Selected announcements will be prioritized",
+	["Prioridade de raridade desligada"] = "Rarity priority disabled",
+	["Pack achado!"] = "Pack found!",
+	["ManualDrop nao encontrado"] = "ManualDrop remote was not found",
+	["ManualDrop nao pode ser executado"] = "ManualDrop could not be executed",
+	["Farmas pausadas; aguardando renascimento e pacote prioritario"] = "Farms paused; waiting to respawn and find the priority pack",
+	["Toque na watermark para abrir o hub"] = "Tap the watermark to open the hub",
+	["Clique na watermark ou RightShift"] = "Click the watermark or press RightShift",
+	["Em fase de desenvolvimento"] = "Under development",
+}
+local function tr(value)
+	if not HUB_ENGLISH or type(value) ~= "string" then return value end
+	if UI_EN[value] then return UI_EN[value] end
+	return value
+end
+
 -- Helpers de UI -----------------------------------------------------------------------------------------------
 local lo = 0
 local function new(cls, props, kids)
 	local o = Instance.new(cls)
 	if o:IsA("GuiObject") then lo += 1 o.LayoutOrder = lo end
-	for k, v in pairs(props or {}) do o[k] = v end
+	for k, v in pairs(props or {}) do
+		if k == "Text" then v = tr(v) end
+		o[k] = v
+	end
 	for _, k in ipairs(kids or {}) do k.Parent = o end
 	return o
 end
@@ -229,6 +274,7 @@ do
 
 	local active, seq = {}, 0
 	notify = function(title, msg, kind, dur)
+		title, msg = tr(title), tr(msg)
 		kind = kind or "info"
 		dur = dur or 2.6
 		seq += 1
@@ -1189,7 +1235,9 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
------FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada----------2 PARTE (cole logo abaixo da 1 PARTE)-----
+-- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
+
+-- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
@@ -2101,24 +2149,39 @@ local function findDiblarDetour(destination)
 	local route = Vector3.new(destination.X - origin.X, 0, destination.Z - origin.Z)
 	if route.Magnitude < 2 then return nil end
 	local dir = route.Unit
-	local bestPlayer, bestAlong, bestSide
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= lp and other.Character then
-			local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
-			if otherRoot then
-				local delta = Vector3.new(otherRoot.Position.X - origin.X, 0, otherRoot.Position.Z - origin.Z)
-				local along = delta:Dot(dir)
-				local side = (delta - dir * along).Magnitude
-				if along > 2 and along < math.min(route.Magnitude - 2, 20) and side < 5 then
-					if not bestAlong or along < bestAlong then bestPlayer, bestAlong, bestSide = otherRoot, along, (delta - dir * along) end
-				end
+	local bestAlong, bestPosition, bestSide
+	local function consider(obstaclePosition, clearance)
+		local delta = Vector3.new(obstaclePosition.X - origin.X, 0, obstaclePosition.Z - origin.Z)
+		local along = delta:Dot(dir)
+		local sideVector = delta - dir * along
+		local side = sideVector.Magnitude
+		if along > 2 and along < math.min(route.Magnitude - 2, 120) and side < clearance then
+			if not bestAlong or along < bestAlong then
+				bestAlong, bestPosition, bestSide = along, obstaclePosition, sideVector
 			end
 		end
 	end
-	if bestPlayer then
+	-- Desvia de jogadores no caminho.
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= lp and other.Character then
+			local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
+			if otherRoot then consider(otherRoot.Position, 5) end
+		end
+	end
+	-- Desvia de armadilhas de urso quando estiverem a ate 7 studs da rota.
+	local trapFolder = Workspace:FindFirstChild("ArmadilhasUrso")
+	if trapFolder then
+		for _, trap in ipairs(trapFolder:GetDescendants()) do
+			if trap.Name == "ArmadilhaUrso" then
+				local part = trap:IsA("BasePart") and trap or trap:FindFirstChildWhichIsA("BasePart", true)
+				if part then consider(part.Position, 7) end
+			end
+		end
+	end
+	if bestPosition then
 		local sideDir = dir:Cross(Vector3.yAxis)
 		if bestSide and bestSide.Magnitude > 0.1 and bestSide.Unit:Dot(sideDir) < 0 then sideDir = -sideDir end
-		return bestPlayer.Position + sideDir * 8 + Vector3.new(0, 0, 0)
+		return bestPosition + sideDir * 10 + Vector3.new(0, 1, 0)
 	end
 	return nil
 end
@@ -2176,38 +2239,73 @@ local function isAnnouncementAreaSelected(areaId)
 	if autoPackAllAreas then return true end
 	local n = tonumber(areaId)
 	if not n then return false end
+	-- Aceita tanto o numero fisico enviado pelo evento quanto a posicao do seletor ordenado.
 	for rank = 1, 7 do
-		if autoPackAreasSelected[rank] and areaOrder[rank] == n then return true end
+		if autoPackAreasSelected[rank] and (rank == n or areaOrder[rank] == n) then return true end
 	end
 	return false
+end
+local function rarityAliases(data)
+	local values = { tostring(data and data.Rarity or ""):lower(), tostring(data and data.RaridadeCarta or ""):lower() }
+	local aliases = {}
+	local map = {
+		Evolutive = { "evolutive", "evolutiva", "evolutivo" },
+		Supreme = { "supreme", "suprema" },
+		Secret = { "secret", "secreta", "secreto" },
+	}
+	for rarity, enabled in pairs(selectedRarities) do
+		if enabled then for _, a in ipairs(map[rarity] or { rarity:lower() }) do aliases[#aliases + 1] = a end end
+	end
+	return values, aliases
 end
 local function rarityMatches(data)
 	if type(data) ~= "table" then return false end
-	local a = tostring(data.Rarity or ""):lower()
-	local b = tostring(data.RaridadeCarta or ""):lower()
-	local aliases = { Evolutive = { "evolutive", "evolutiva", "evolutivo" }, Supreme = { "supreme", "suprema" }, Secret = { "secret", "secreta", "secreto" } }
-	for rarity, enabled in pairs(selectedRarities) do
-		if enabled then
-			for _, alias in ipairs(aliases[rarity] or { rarity:lower() }) do
-				if a:find(alias, 1, true) or b:find(alias, 1, true) then return true end
-			end
-		end
+	local values, aliases = rarityAliases(data)
+	for _, value in ipairs(values) do
+		for _, alias in ipairs(aliases) do if value:find(alias, 1, true) then return true end end
 	end
 	return false
 end
+local function normalizedText(value)
+	return tostring(value or ""):lower():gsub("[^%w]", "")
+end
+local function getCandidateText(prompt, part)
+	local chunks, node = {}, prompt
+	while node and node ~= Workspace do
+		chunks[#chunks + 1] = node.Name
+		if node:IsA("TextLabel") or node:IsA("TextButton") then chunks[#chunks + 1] = node.Text end
+		for _, child in ipairs(node:GetDescendants()) do
+			chunks[#chunks + 1] = child.Name
+			if child:IsA("TextLabel") or child:IsA("TextButton") then chunks[#chunks + 1] = child.Text end
+		end
+		node = node.Parent
+	end
+	if part then chunks[#chunks + 1] = part.Name end
+	return table.concat(chunks, " "):lower()
+end
 local function findAnnouncedPack(data)
 	if type(data) ~= "table" or not isAnnouncementAreaSelected(data.Area) or not rarityMatches(data) then return nil end
-	local wanted = tostring(data.Name or "")
-	if wanted == "" then return nil end
+	local wanted = normalizedText(data.Name)
+	local _, aliases = rarityAliases(data)
 	local list = collectPacks()
+	local exact, rarityFallback, fallbackDistance
+	local areaId = tonumber(data.Area)
+	local area = areaId and AUTO_PACK_AREAS[areaId]
+	local areaPos = area and areaCenter(areaId) or nil
 	for _, item in ipairs(list) do
-		local node = item.prompt
-		while node and node ~= Workspace do
-			if node.Name == wanted then return item end
-			node = node.Parent
+		local text = getCandidateText(item.prompt, item.part)
+		local compact = normalizedText(text)
+		local nameMatch = wanted ~= "" and compact:find(wanted, 1, true) ~= nil
+		if nameMatch then return item end
+		local rarityMatch = false
+		for _, alias in ipairs(aliases) do if text:find(alias, 1, true) then rarityMatch = true break end end
+		if rarityMatch then
+			local distance = areaPos and (item.part.Position - areaPos).Magnitude or 0
+			if not fallbackDistance or distance < fallbackDistance then rarityFallback, fallbackDistance = item, distance end
 		end
 	end
-	return nil
+	-- Se o nome do evento nao estiver no modelo, usa o marcador visual da raridade na area anunciada.
+	return rarityFallback
 end
 local function popPriorityPack()
 	for i = #pendingRarityAnnouncements, 1, -1 do
@@ -2229,7 +2327,9 @@ if packAnnouncement and packAnnouncement:IsA("RemoteEvent") then
 		if type(data) == "table" and rarityMatches(data) then
 			table.insert(pendingRarityAnnouncements, data)
 			while #pendingRarityAnnouncements > 20 do table.remove(pendingRarityAnnouncements, 1) end
-			if prioritizeRarityOn then notify("Rarity", tostring(data.Rarity or data.RaridadeCarta or "Rarity") .. " / " .. tostring(data.Name or "Pack") .. " / Area " .. tostring(data.Area or "?"), "info", 3) end
+			if prioritizeRarityOn then
+				notify("Pack achado!", tostring(data.Name or "Pack") .. " | " .. tostring(data.Rarity or "?") .. " / " .. tostring(data.RaridadeCarta or "?") .. " | Area " .. tostring(data.Area or "?"), "info", 4)
+			end
 		end
 	end))
 end
@@ -2354,7 +2454,7 @@ local areaButtons = {}
 local function updateAreaLabel()
 	local chosen = {}
 	for i = 1, 7 do if autoPackAreasSelected[i] then chosen[#chosen + 1] = "Area " .. i end end
-	selectPackLabel.Text = autoPackAllAreas and "Select Areas: All" or ("Select Areas: " .. (#chosen > 0 and table.concat(chosen, ", ") or "None"))
+	selectPackLabel.Text = tr(autoPackAllAreas and "Select Areas: All" or ("Select Areas: " .. (#chosen > 0 and table.concat(chosen, ", ") or "None")))
 end
 local function refreshAreaButtons()
 	for key, b in pairs(areaButtons) do
@@ -2408,7 +2508,7 @@ local function refreshRarityButtons()
 		b.BackgroundColor3 = on and T.a or T.item; b.TextColor3 = on and T.bg or T.text
 		if on then names[#names + 1] = rarity end
 	end
-	raritySelectLabel.Text = "Rarities: " .. (#names > 0 and table.concat(names, ", ") or "None")
+	raritySelectLabel.Text = tr("Rarities: ") .. (#names > 0 and table.concat(names, ", ") or "None")
 end
 for _, rarity in ipairs({ "Evolutive", "Supreme", "Secret" }) do
 	local b = new("TextButton", { Parent = rarityGrid, Text = rarity, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false, BorderSizePixel = 0 })
@@ -2428,8 +2528,20 @@ track(stopRarityButton.Activated:Connect(function()
 	if digToggle then digToggle(false) end
 	if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
 	if not autoPackOn and autoPackToggle then autoPackToggle(true) end
-	local h = hum(); if h then h.Health = 0 end
-	notify("Rarity", "Farmas pausadas; aguardando renascimento e pacote prioritario", "info", 4)
+	local gameRemotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local gameFolder = gameRemotes and gameRemotes:FindFirstChild("Game")
+	local manualDrop = gameFolder and gameFolder:FindFirstChild("ManualDrop")
+	if manualDrop and manualDrop:IsA("RemoteEvent") then
+		local ok = pcall(function() manualDrop:FireServer() end)
+		if not ok then notify("Rarity", "ManualDrop nao pode ser executado", "error", 4) end
+	elseif manualDrop and manualDrop:IsA("RemoteFunction") then
+		pcall(function() manualDrop:InvokeServer() end)
+	else
+		notify("Rarity", "Remote ManualDrop nao encontrado", "error", 4)
+	end
+	task.wait(0.35)
+	if not autoPackOn and autoPackToggle then autoPackToggle(true) end
+	notify("Rarity", "ManualDrop executado; procurando pacote prioritario", "info", 4)
 end))
 resetAutoPack = function()
 	if autoPackToggle then autoPackToggle(false) end
@@ -2548,7 +2660,7 @@ do
 		if not v or v ~= v then return end
 		v = math.clamp(math.floor(v + 0.5), 0, MAXV)
 		wantedSpeed = v
-		targetL.Text = "Alvo: " .. v
+		targetL.Text = tr("Alvo: ") .. v
 		if box then box.Text = tostring(v) end
 		if slider and not fromSlider then slider.set(v) end
 		if boostOn then
@@ -2565,13 +2677,13 @@ do
 		local h = hum()
 		if on then
 			if h then baseSpeed = h.WalkSpeed h.WalkSpeed = wantedSpeed end
-			baseL.Text = "Base: " .. math.floor(baseSpeed + 0.5)
-			targetL.Text = "Alvo: " .. wantedSpeed
+			baseL.Text = tr("Base: ") .. math.floor(baseSpeed + 0.5)
+			targetL.Text = tr("Alvo: ") .. wantedSpeed
 			watchHum(h)
 		else
 			watchHum(nil)
 			if h then h.WalkSpeed = baseSpeed end
-			targetL.Text = "Alvo: --"
+			targetL.Text = tr("Alvo: ") .. "--"
 		end
 		refreshPill()
 		refreshChips()
@@ -2653,7 +2765,7 @@ do
 		local h = c:WaitForChild("Humanoid", 10)
 		if h then
 			baseSpeed = h.WalkSpeed
-			baseL.Text = "Base: " .. math.floor(baseSpeed + 0.5)
+			baseL.Text = tr("Base: ") .. math.floor(baseSpeed + 0.5)
 			if boostOn then h.WalkSpeed = wantedSpeed end
 			watchHum(h)
 		end
@@ -3016,4 +3128,4 @@ env.__DarknessHub = function()
 	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 	pcall(function() Gui:Destroy() end)
 end
------FIM DA 2 PARTE-----
+-- ===== FIM DA PARTE 2 =====
