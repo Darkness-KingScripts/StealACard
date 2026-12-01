@@ -1189,7 +1189,11 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
------FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada-----
+-----FIM DA 1 PARTE: cole a 2 PARTE logo abaixo, sem apagar nada------
+
+
+
+
 
 -----2 PARTE (cole logo abaixo da 1 PARTE)-----
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
@@ -1868,74 +1872,43 @@ digToggle = addToggle(farm, "Auto Dig", function(on)
 end)
 
 
--- AUTO FARM SPEED: procura exclusivamente um Plot cuja propriedade corresponda ao jogador local.
+-- AUTO FARM SPEED: escolhe a esteira dentro da regiao informada que fica mais proxima do spawn do jogador.
 local autoFarmSpeedOn = false
 local autoFarmSpeedGeneration = 0
 local autoFarmSpeedReturnCFrame
 local autoFarmSpeedToggle
+local autoFarmSpeedSpawnPosition = (lp.RespawnLocation and lp.RespawnLocation:IsA("BasePart")) and lp.RespawnLocation.Position or (hrp() and hrp().Position)
 
-local function ownerMatches(value)
-	if value == nil then return false end
-	local text = tostring(value):lower()
-	return text == tostring(lp.Name):lower()
-		or text == tostring(lp.DisplayName):lower()
-		or text == tostring(lp.UserId)
-end
-
-local function hasLocalPlotOwnership(container)
-	if not container then return false end
-	local keys = { "owner", "ownername", "player", "playername", "userid", "ownerid", "plotowner" }
-	local function checkObject(obj)
-		for _, key in ipairs(keys) do
-			local ok, value = pcall(function() return obj:GetAttribute(key) end)
-			if ok and ownerMatches(value) then return true end
-		end
-		if obj:IsA("ObjectValue") and obj.Value then
-			if obj.Value == lp or ownerMatches(obj.Value.Name) then return true end
-		end
-		if obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") then
-			if ownerMatches(obj.Value) then return true end
-		end
-		return false
+local function getPlayerSpawnPosition()
+	if lp.RespawnLocation and lp.RespawnLocation:IsA("BasePart") then
+		return lp.RespawnLocation.Position
 	end
-	if checkObject(container) then return true end
-	for _, obj in ipairs(container:GetDescendants()) do
-		if checkObject(obj) then return true end
-	end
-	return false
-end
-
-local function findTreadmillSpawn(container)
-	if not container then return nil end
-	local direct = container:FindFirstChild("TreadmillSpawn", true)
-	if direct and direct:IsA("BasePart") then return direct end
+	if autoFarmSpeedSpawnPosition then return autoFarmSpeedSpawnPosition end
+	local root = hrp()
+	if root then return root.Position end
 	return nil
 end
 
-local function findOwnedTreadmill()
-	local candidates, seen = {}, {}
-	local function addCandidate(obj)
-		if obj and not seen[obj] then seen[obj] = true; candidates[#candidates + 1] = obj end
-	end
-	-- Caminho principal solicitado: workspace.Map.Plot.Plot3.TreadmillSpawn
-	local map = Workspace:FindFirstChild("Map")
-	local plotFolder = map and map:FindFirstChild("Plot")
-	if plotFolder then
-		for _, child in ipairs(plotFolder:GetChildren()) do addCandidate(child) end
-		addCandidate(plotFolder)
-	end
-	-- Fallback: estruturas chamadas Plots/Plot e plots localizados diretamente no Workspace.
+local function findNearestTreadmillToSpawn()
+	local spawnPosition = getPlayerSpawnPosition()
+	if not spawnPosition then return nil end
+	local minX, maxX = -198, 213
+	local minZ, maxZ = 348, 363
+	local bestPart, bestDistance = nil, math.huge
 	for _, obj in ipairs(Workspace:GetDescendants()) do
-		local n = obj.Name:lower()
-		if n == "plots" or n == "plot" or n:match("^plot%d+$") then addCandidate(obj) end
-	end
-	for _, candidate in ipairs(candidates) do
-		if hasLocalPlotOwnership(candidate) then
-			local spawn = findTreadmillSpawn(candidate)
-			if spawn then return spawn end
+		if obj:IsA("BasePart") and obj.Name == "TreadmillSpawn" then
+			local pos = obj.Position
+			if pos.X >= minX and pos.X <= maxX and pos.Z >= minZ and pos.Z <= maxZ then
+				local dx = pos.X - spawnPosition.X
+				local dz = pos.Z - spawnPosition.Z
+				local distance = dx * dx + dz * dz
+				if distance < bestDistance then
+					bestPart, bestDistance = obj, distance
+				end
+			end
 		end
 	end
-	return nil
+	return bestPart
 end
 
 local function setAutoFarmSpeed(on)
@@ -1961,9 +1934,13 @@ local function setAutoFarmSpeed(on)
 			if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
 			return
 		end
-		local spawn = findOwnedTreadmill()
+		-- Guarda o ponto inicial do personagem para usar como referencia do spawn.
+		if not autoFarmSpeedSpawnPosition then
+			autoFarmSpeedSpawnPosition = root.Position
+		end
+		local spawn = findNearestTreadmillToSpawn()
 		if not spawn then
-			notify("Auto Farm Speed", "Nao encontrei um TreadmillSpawn de uma base confirmada como sua", "error", 5)
+			notify("Auto Farm Speed", "Nenhuma TreadmillSpawn encontrada entre X=-198..213 e Z=348..363", "error", 5)
 			if autoFarmSpeedToggle then autoFarmSpeedToggle(false) end
 			return
 		end
@@ -1971,9 +1948,7 @@ local function setAutoFarmSpeed(on)
 		root.CFrame = spawn.CFrame + Vector3.new(0, 3, 0)
 		while autoFarmSpeedOn and token == autoFarmSpeedGeneration do
 			task.wait(0.25)
-			-- Se o jogo reposicionar o personagem, mantem o destino da esteira sem procurar outra base.
-			local currentRoot = hrp()
-			if not currentRoot or not spawn.Parent then break end
+			if not hrp() or not spawn.Parent then break end
 		end
 	end)
 end
