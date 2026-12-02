@@ -1261,7 +1261,8 @@ FXMAP.aurora = function()
 		lake.BackgroundColor3 = T.a:Lerp(T.b, .5 + .5 * math.sin(t * .18))
 	end
 end
--- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====-- ===== PARTE 2 =====
+-- ===== FIM DA PARTE 1: cole a PARTE 2 logo abaixo =====
+- ===== PARTE 2 =====
 -- SYNTHWAVE: sol fatiado por barras que sobem (largura pela corda do circulo), grade em perspectiva, montanhas neon, brilho de horizonte
 FXMAP.synth = function()
 	local horizon = FXH * .53
